@@ -366,6 +366,7 @@ export function useTouchDrag() {
     // Reset state
     isDragging.value = false
     isOverBottomZone.value = false
+    isOverTrash.value = false
     dragData.value = null
     dragElement.value = null
     dragClone.value = null
@@ -373,6 +374,19 @@ export function useTouchDrag() {
     clearTouchDropPlacement()
 
     document.body.classList.remove('touch-dragging')
+  }
+
+  /**
+   * After strip handlers run: if drag is still live, the source likely unmounted
+   * (pin remount / auto-move) and pointerup never reached finishPaperBayDrop —
+   * that leaves body.touch-dragging and a stuck grabbing cursor.
+   */
+  function cleanupIfStillDragging() {
+    queueMicrotask(() => {
+      if (isDragging.value || dragClone.value || document.body.classList.contains('touch-dragging')) {
+        forceCleanup()
+      }
+    })
   }
 
   // Install global listeners for cleanup on edge cases
@@ -396,6 +410,13 @@ export function useTouchDrag() {
         forceCleanup()
       }
     })
+
+    // Source strip remounted mid-drag → no component pointerup; clear stuck grab cursor
+    document.addEventListener('pointerup', cleanupIfStillDragging)
+    document.addEventListener('pointercancel', cleanupIfStillDragging)
+    document.addEventListener('lostpointercapture', cleanupIfStillDragging)
+    document.addEventListener('touchend', cleanupIfStillDragging, { passive: true })
+    document.addEventListener('touchcancel', cleanupIfStillDragging, { passive: true })
 
     // Safety: clean up stuck clones on any click when not dragging
     document.addEventListener('click', () => {

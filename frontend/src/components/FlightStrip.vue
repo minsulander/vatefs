@@ -2616,9 +2616,9 @@ function onPaperPointerMove(e: PointerEvent) {
 }
 
 function onPaperPointerUp(e: PointerEvent) {
-  if (paperPointerId !== e.pointerId) return
+  if (paperPointerId !== null && paperPointerId !== e.pointerId) return
   try {
-    stripElement.value?.releasePointerCapture(e.pointerId)
+    if (paperPointerId != null) stripElement.value?.releasePointerCapture(paperPointerId)
   } catch {
     /* ignore */
   }
@@ -5617,6 +5617,26 @@ onUnmounted(() => {
   }
   if (printAnimOwned) {
     finishPrintAnim()
+  }
+  // Pin remount / section move can destroy this instance mid-drag; pointerup never
+  // fires → body.touch-dragging sticks the grabbing cursor until reload.
+  const activeDragId = touchDrag.dragData.value?.stripId
+  if (
+    paperBayDragging ||
+    isDragging.value ||
+    (activeDragId != null && activeDragId === props.strip.id)
+  ) {
+    try {
+      if (paperBayDragging) finishPaperBayDrop()
+      else touchDrag.forceCleanup()
+    } catch {
+      touchDrag.forceCleanup()
+    }
+    paperBayDragging = false
+    isDragging.value = false
+    klackGestureActive.value = false
+    setKlackPullBayActive(false)
+    markStripDragEnded()
   }
   if (tsatWindowTimer) clearInterval(tsatWindowTimer)
   if (tobtChangedTimer) clearTimeout(tobtChangedTimer)
