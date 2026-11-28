@@ -62,7 +62,7 @@ import { isWithinCtr } from "./ctr-data.js"
 import { isSlowAircraft } from "./slow-aircraft.js"
 import { remapPushActionForStand } from "./essa-push-stands.js"
 import { isDepBayFlowStickyInvalid as depBayFlowStickyInvalid } from "./dep-bay-sticky.js"
-import { isPaperRolesConfig } from "./static-config.js"
+import { isPaperRolesConfig, isPaperStripLook } from "./static-config.js"
 import {
     paperIsExclusiveP,
     paperTpPinSectionId,
@@ -2066,9 +2066,9 @@ class FlightStore {
 
         const hasRequiredData = flightHasRequiredData(flight)
         if (!hasRequiredData || flight.deleted) {
-            // Paper: keep existing bay strip unless manually deleted
+            // Paper FPB: keep existing bay strip unless manually deleted
             if (
-                this.isManualPaperBoard() &&
+                this.isPaperFpbKeepStrips() &&
                 !flight.manuallyDeleted &&
                 this.hasAssignment(callsign)
             ) {
@@ -2119,7 +2119,7 @@ class FlightStore {
 
         if (!flightHasRequiredData(flight) || flight.manuallyDeleted) {
             // Paper FPB: keep bay strips unless the controller deleted them
-            if (this.isManualPaperBoard() && !flight.manuallyDeleted) {
+            if (this.isPaperFpbKeepStrips() && !flight.manuallyDeleted) {
                 return {
                     flight,
                     deletedStripIds: deletedStripIds.length ? deletedStripIds : undefined,
@@ -2164,7 +2164,7 @@ class FlightStore {
             }
 
             const deleteResult = shouldDeleteFlight(flight, scoped)
-            if (deleteResult.shouldDelete && !this.isManualPaperBoard()) {
+            if (deleteResult.shouldDelete && !this.isPaperFpbKeepStrips()) {
                 if (hadAssignment) {
                     flight.lastDeleteRule = deleteResult.ruleId
                     if (deleteResult.ruleId === 'delete_beyond_range') {
@@ -2195,8 +2195,8 @@ class FlightStore {
             let targetSection = determineSectionForFlight(flight, scoped, airport)
             const currentAssignment = this.stripAssignments.get(stripId)
             if (!targetSection) {
-                if (currentAssignment && this.isManualPaperBoard()) {
-                    // Paper: keep placement even if no section rule matches
+                if (currentAssignment && this.isPaperFpbKeepStrips()) {
+                    // Paper FPB: keep placement even if no section rule matches
                     targetSection = {
                         bayId: currentAssignment.bayId,
                         sectionId: currentAssignment.sectionId,
@@ -2474,10 +2474,10 @@ class FlightStore {
     /**
      * Handle case where no section rule matches a flight.
      * Logs once per flight and marks it as soft-deleted.
-     * Paper / std: never auto-trash (no strip was placed yet either).
+     * Paper FPB (AD + std): never auto-trash (no strip was placed yet either).
      */
     private handleNoSectionFound(flight: Flight): ProcessMessageResult {
-        if (this.isManualPaperBoard()) {
+        if (this.isPaperFpbKeepStrips()) {
             if (!flight.noSectionFound) {
                 console.log(`No section found for flight ${flight.callsign} (paper — not auto-deleted)`)
                 flight.noSectionFound = true
@@ -2523,9 +2523,9 @@ class FlightStore {
         const deleteResult = shouldDeleteFlight(flight, this.config)
 
         if (deleteResult.shouldDelete) {
-            // Paper / std FPB: no automatic strip removals (PARK, beyond-range, high DEP, …).
+            // Paper FPB (AD + std): no automatic strip removals (PARK, beyond-range, high DEP, …).
             // Disconnect is handled separately; only the controller deletes strips.
-            if (this.isManualPaperBoard()) {
+            if (this.isPaperFpbKeepStrips()) {
                 return { deleteResult: { shouldDelete: false }, wasDeleted }
             }
             // Keep pending inbound transfers while beyond range (do not soft-delete / revive if already deleted)
@@ -2726,8 +2726,8 @@ class FlightStore {
             }
         }
 
-        // Paper board: a new or printed strip drops into pending dep / pending arr.
-        // Later updates do not move it (isManualPaperBoard hold).
+        // Generic std paper: a new strip drops into pending dep / pending arr.
+        // Later updates do not move it (isManualPaperBoard hold). AD paper uses rules.
         if (!currentAssignment && this.isManualPaperBoard()) {
             const pending = this.paperPendingSection(flight)
             if (pending) targetSection = pending
@@ -4624,7 +4624,7 @@ class FlightStore {
         const flight = this.flights.get(callsign)
         console.log(`[DISCONNECT] ${callsign}`)
 
-        if (this.isManualPaperBoard()) {
+        if (this.isPaperFpbKeepStrips()) {
             if (flight) {
                 console.log(`[DISCONNECT] ${callsign}: paper board — keep strip`)
                 return { flight }
@@ -4909,11 +4909,17 @@ class FlightStore {
     }
 
     /**
-     * Paper flight-progress board (ESGG `paper` and `std`): once a strip is on
-     * the board it stays in that bay until the controller drags it.
+     * Generic T/std paper board only: once a strip is on the board it stays put
+     * until the controller drags it (no STS/CLR auto-move).
+     * ESGG / ESMS / ESSB (`look: paper`) still auto-move from section rules.
      */
     private isManualPaperBoard(): boolean {
-        return this.config.look === "paper" || this.config.look === "std"
+        return this.config.look === "std"
+    }
+
+    /** AD paper + generic std FPB — keep strips (no auto-trash / disconnect trash). */
+    private isPaperFpbKeepStrips(): boolean {
+        return isPaperStripLook(this.config)
     }
 
     /**
@@ -7330,14 +7336,14 @@ class FlightStore {
             // Must have required data and be within range
             if (!flightHasRequiredData(flight) || !this.isEligibleForStrip(flight)) continue
 
-            // Re-evaluate delete rules (paper: never auto-delete)
+            // Re-evaluate delete rules (paper FPB: never auto-delete)
             const deleteResult = shouldDeleteFlight(flight, this.config)
-            if (deleteResult.shouldDelete && !this.isManualPaperBoard()) {
+            if (deleteResult.shouldDelete && !this.isPaperFpbKeepStrips()) {
                 flight.deleted = true
                 flight.lastDeleteRule = deleteResult.ruleId
                 continue
             }
-            if (!this.isManualPaperBoard()) {
+            if (!this.isPaperFpbKeepStrips()) {
                 flight.deleted = false
                 flight.lastDeleteRule = undefined
             }
@@ -7345,7 +7351,7 @@ class FlightStore {
             // Manual paper: skip unprinted flights on bulk reprocess
             if (this.shouldGateNewStrip(flight.callsign)) continue
 
-            // Paper board: keep a strip where the controller left it.
+            // Generic std paper: keep a strip where the controller left it.
             const existing =
                 this.stripAssignments.get(this.normalizeAssignmentKey(flight.callsign)) ??
                 this.stripAssignments.get(flight.callsign)
@@ -7361,13 +7367,13 @@ class FlightStore {
                 continue
             }
 
-            // Determine section for flight. A new paper strip prints into pending dep/arr.
+            // Determine section for flight. New std-paper strip prints into pending dep/arr.
             const targetSection =
                 (this.isManualPaperBoard() ? this.paperPendingSection(flight) : undefined) ??
                 determineSectionForFlight(flight, this.config)
             if (!targetSection) {
                 flight.noSectionFound = true
-                if (!this.isManualPaperBoard()) {
+                if (!this.isPaperFpbKeepStrips()) {
                     flight.deleted = true
                     flight.lastDeleteRule = 'no_section'
                 }
@@ -7424,7 +7430,7 @@ class FlightStore {
             return { flight }
         }
 
-        // Determine section based on rules. Paper boards do not auto-move.
+        // Determine section based on rules. Generic std paper does not auto-move.
         let targetSection = determineSectionForFlight(flight, this.config)
         const currentAssignment = this.getAssignment(callsign)
         // A flag update must not print a strip for a flight that is out of range.
