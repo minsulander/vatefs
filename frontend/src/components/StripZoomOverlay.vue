@@ -752,9 +752,10 @@ function flushHotspotFlagsFromScribbles() {
 function close() {
   penMode.value = false
   resetDrawPointerState()
-  flushHotspotFlagsFromScribbles()
-  // Local WS fanout + remote VatEFS sync (zoom-close cadence)
+  // Persist ink BEFORE hotspot actions (XFER/CLR) — those push strip/flags and
+  // must not race an empty stroke PUT that echo-wipes the mark on remount.
   store.syncStripScribbles(props.strip.id, true, scribbleCanvas.value)
+  flushHotspotFlagsFromScribbles()
   emit('update:modelValue', false)
 }
 

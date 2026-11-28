@@ -536,9 +536,10 @@ export async function pushStripFlagsToRemote(stripId: string): Promise<boolean> 
     if (!settings.syncEnabled) return false
     const strip = getStripById(stripId)
     if (!strip) return false
+    // Strip/flags only — never attach strokes. XFER/CLR often fire before the
+    // client has scribbleSet the new ink; pushing [] would echo wipe peers' marks.
     const body: PutBody = {
         strip: stripMeta(strip, { includeQnhAtisClear: true }),
-        strokes: scribbleStore.getScribbles(stripId),
     }
     const ok = await putRemote(stripId, body)
     if (ok) scheduleIrisOrderPush()
@@ -608,9 +609,10 @@ export async function pushStripToRemote(stripId: string): Promise<boolean> {
     if (!settings.syncEnabled) return false
     const strip = getStripById(stripId)
     if (!strip) return false
+    // Placement only — ink is owned by pushScribbleToRemote / zoom-close.
+    // Attaching getScribbles() here races clickzone/zoom ink that is not scribbleSet yet.
     const body: PutBody = {
         strip: stripMeta(strip),
-        strokes: scribbleStore.getScribbles(stripId),
     }
     const ok = await putRemote(stripId, body)
     if (ok) scheduleIrisOrderPush()

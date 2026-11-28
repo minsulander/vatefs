@@ -2675,6 +2675,8 @@ export const useEfsStore = defineStore("efs", () => {
                 (arrLike || depAirborne || !!strip.missedApproach)
             ) {
                 pushRisingDiagonalLeftCol(stripId, 'blue', 'xfer-app')
+                // Persist before moveStrip fanout — empty stroke push would wipe the mark
+                syncStripScribbles(stripId, true, 'paper')
             }
         }
 

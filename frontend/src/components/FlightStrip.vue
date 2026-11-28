@@ -3217,6 +3217,11 @@ const paperXferDiagTitle = computed(() => {
   return paperTip('XFER', 'Transfer to APP')
 })
 
+/** Persist paper ink before XFER/REFUSE/ASSUME so placement sync cannot echo-wipe it. */
+function syncPaperScribblesNow(stripId: string) {
+  store.syncStripScribbles(stripId, true, 'paper')
+}
+
 /** Click left half of bottom col-1 cell — rising diagonal / (refuse, XFER APP, or re-assume) */
 function onPaperXferDiagClick() {
   if (!paperLook.value || isPaperEmptyFlightHolder.value || !store.isController) return
@@ -3225,22 +3230,26 @@ function onPaperXferDiagClick() {
   // Ink present: always clear; re-assume only if outbound was pending
   if (hasClrScribble(id, 'xfer-app')) {
     removeClrScribbles(id, 'xfer-app')
+    syncPaperScribblesNow(id)
     if (isTransferOut.value) store.sendStripAction(id, 'ASSUME')
     return
   }
   if (hasClrScribble(id, 'xfer-refuse')) {
     removeClrScribbles(id, 'xfer-refuse')
+    syncPaperScribblesNow(id)
     return
   }
 
   if (isTransferIn.value) {
     pushRisingDiagonalLeftCol(id, 'blue', 'xfer-refuse')
+    syncPaperScribblesNow(id)
     store.sendStripAction(id, 'REFUSE')
     return
   }
 
   if (!paperCanXferAppDiag.value) return
   pushRisingDiagonalLeftCol(id, 'blue', 'xfer-app')
+  syncPaperScribblesNow(id)
   store.sendStripAction(id, 'XFER')
 }
 const paperCtot = computed(() => {
