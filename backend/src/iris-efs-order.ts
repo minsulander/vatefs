@@ -80,7 +80,6 @@ export type StripEfsFields = {
     aircraftType?: string
     adep?: string
     ades?: string
-    flightRules?: string
     paperInfoKind?: string
     std?: string
     /** EFS cleared-for-takeoff. False clears the Stripview mark. */
@@ -591,8 +590,15 @@ export function buildStripEfsFields(
         return fields
     }
 
-    // Anonymous / synthetic special strips
-    if (!strip.callsign?.trim() || stripKey !== strip.callsign.toUpperCase()) {
+    // Anonymous / synthetic special strips (empty CS or non-callsign stripKey).
+    // Family-suffixed keys (CALLSIGN#ad / #tma) are still named flights — not create-meta.
+    // Never publish flightRules: VatIRIS rejects it as esdata (joins by callsign).
+    const csUpper = (strip.callsign || "").trim().toUpperCase()
+    const isFamilySuffixed =
+        !!csUpper && (stripKey === `${csUpper}#ad` || stripKey === `${csUpper}#tma`)
+    const isNamedFlight = !!csUpper && (stripKey === csUpper || isFamilySuffixed)
+
+    if (!isNamedFlight) {
         fields.kind =
             strip.stripType === "cross"
                 ? "cross"
@@ -602,7 +608,6 @@ export function buildStripEfsFields(
         if (strip.aircraftType) fields.aircraftType = strip.aircraftType
         if (strip.adep) fields.adep = strip.adep
         if (strip.ades) fields.ades = strip.ades
-        if (strip.flightRules) fields.flightRules = String(strip.flightRules)
     } else {
         fields.kind = "flight"
     }
@@ -654,6 +659,8 @@ export const FORBIDDEN_SYNC_KEYS = [
     "squawk",
     "type",
     "wtc",
+    // Ops/esdata — VatIRIS joins by callsign; PUT …/strips rejects these
+    "flightRules",
 ] as const
 
 export function assertNoForbiddenSyncKeys(obj: unknown, path = ""): string[] {

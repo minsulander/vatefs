@@ -99,6 +99,45 @@ check("stripKey includes paper family suffix", () => {
     )
 })
 
+check("family-suffixed named flights sync as kind=flight without esdata", () => {
+    const ad = buildStripEfsFields(
+        strip({
+            callsign: "SAM626",
+            sectionId: "pending_dep",
+            stripType: "departure",
+            paperStripFamily: "ad",
+            id: "SAM626#ad",
+            syncKey: "SAM626#ad",
+            flightRules: "I",
+            aircraftType: "B738",
+            adep: "ESSV",
+            ades: "ESSA",
+        }),
+    )
+    assert.equal(ad.kind, "flight")
+    assert.equal(ad.callsign, "SAM626")
+    assert.equal(ad.sectionId, "pending_dep")
+    assert.equal("flightRules" in ad, false)
+    assert.equal("aircraftType" in ad, false)
+    assert.equal("adep" in ad, false)
+    assert.equal("ades" in ad, false)
+    assert.equal(assertNoForbiddenSyncKeys(ad).length, 0)
+
+    const tma = buildStripEfsFields(
+        strip({
+            callsign: "SAS123",
+            sectionId: "tma_dep",
+            stripType: "departure",
+            paperStripFamily: "tma",
+            id: "SAS123#tma",
+            syncKey: "SAS123#tma",
+            flightRules: "I",
+        }),
+    )
+    assert.equal(tma.kind, "flight")
+    assert.equal("flightRules" in tma, false)
+})
+
 check("synthetic stripKey matches VatIRIS uppercase echo", () => {
     const note = strip({
         callsign: "",
