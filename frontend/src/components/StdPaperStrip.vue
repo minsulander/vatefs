@@ -7,10 +7,7 @@ import {
   routeWords,
   airportDisplayParts,
 } from '@/strip/stdStripFields'
-import {
-  removeClrScribbles,
-  useStripScribbles,
-} from '@/composables/useStripScribbles'
+import { useStripScribbles } from '@/composables/useStripScribbles'
 
 const props = defineProps<{ strip: FlightStrip }>()
 const emit = defineEmits<{
@@ -26,10 +23,7 @@ const displayAssr = computed(() => store.displayAssrForStrip(props.strip))
 const hideSimEta = computed(() => store.isRtcAssrSimulationApplicable(props.strip))
 
 const stripIdRef = computed(() => props.strip.id)
-const { hasClrReadScribble, hasClrCorrectScribble } = useStripScribbles(
-  stripIdRef,
-  'paper',
-)
+const { hasClrCorrectScribble } = useStripScribbles(stripIdRef, 'paper')
 
 function hhmm(raw: string | undefined): string {
   if (!raw) return ''
@@ -113,48 +107,14 @@ const isDepLayout = computed(
   () => props.strip.stripType === 'departure' || props.strip.stripType === 'local',
 )
 
-/** CLR Received — local only on std (not lockstep with Given / ES CLR). */
-const clrReceived = computed(
-  () => !!props.strip.clearanceRead && !props.strip.paperClrReadSuppressed,
-)
-
-/** CLR Given — ES clearance / readback correct. */
+/**
+ * T-strip CLR: no manual click.
+ * Box 5 (Received): scribble ink only — not detected / not ES-synced.
+ * Box 6 (Given, DEP/local): scribble detected → ES CLR; ES CLR shows generated ✓.
+ */
 const clrGiven = computed(
   () => !!(props.strip.clearance || props.strip.clearanceReadback),
 )
-
-const canUseClrBoxes = computed(
-  () => store.isController && store.allowMoveOwnedStrip(props.strip),
-)
-
-function onClrReceivedClick() {
-  if (!isDepLayout.value || !canUseClrBoxes.value) return
-  if (hasClrReadScribble.value) {
-    removeClrScribbles(props.strip.id, 'clr-read')
-    // Std: Received is independent — clear local mark even if Given is on
-    if (props.strip.clearanceRead) {
-      store.sendStripAction(props.strip.id, 'toggleClearanceRead')
-    }
-    return
-  }
-  if (props.strip.paperClrReadSuppressed) {
-    store.sendStripAction(props.strip.id, 'restorePaperClrRead')
-    return
-  }
-  store.sendStripAction(props.strip.id, 'toggleClearanceRead')
-}
-
-function onClrGivenClick() {
-  if (!isDepLayout.value || !canUseClrBoxes.value) return
-  if (hasClrCorrectScribble.value) {
-    removeClrScribbles(props.strip.id, 'clr-correct')
-    if (clrGiven.value) {
-      store.sendStripAction(props.strip.id, 'toggleClearanceReadback')
-    }
-    return
-  }
-  store.sendStripAction(props.strip.id, 'toggleClearanceReadback')
-}
 </script>
 
 <template>
@@ -202,25 +162,8 @@ function onClrGivenClick() {
       <div class="std-col std-split std-adep">
         <!-- ARR: keep std-entry (right rule); no ZZ**/ETN text on T strips -->
         <div v-if="isArrival" class="std-cell std-entry" aria-hidden="true" />
-        <button
-          v-else
-          type="button"
-          class="std-cell std-mark"
-          data-paper-flag="clr-read"
-          title="CLR Received"
-          :disabled="!canUseClrBoxes"
-          @pointerdown.stop
-          @click.stop="onClrReceivedClick"
-        >
-          <svg
-            v-if="clrReceived && !hasClrReadScribble"
-            class="std-clr-mark"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path d="M4 13.5 L10 19.5 L20.5 5.5" />
-          </svg>
-        </button>
+        <!-- Box 5: no CLR detect/sync — plain cell (freehand ok, not tagged clr-read) -->
+        <div v-else class="std-cell std-mark" aria-hidden="true" />
         <div
           class="std-cell std-ad"
           :title="adepParts.visible ? strip.adepName || strip.adep : undefined"
@@ -232,15 +175,11 @@ function onClrGivenClick() {
       </div>
 
       <div class="std-col std-split">
-        <button
+        <div
           v-if="isDepLayout"
-          type="button"
           class="std-cell std-mark"
           data-paper-flag="clr-correct"
-          title="CLR Given"
-          :disabled="!canUseClrBoxes"
-          @pointerdown.stop
-          @click.stop="onClrGivenClick"
+          title="CLR Given (scribble ↔ ES CLR)"
         >
           <svg
             v-if="clrGiven && !hasClrCorrectScribble"
@@ -250,7 +189,7 @@ function onClrGivenClick() {
           >
             <path d="M4 13.5 L10 19.5 L20.5 5.5" />
           </svg>
-        </button>
+        </div>
         <div v-else class="std-cell" aria-hidden="true" />
         <div
           class="std-cell std-ad"
@@ -486,15 +425,11 @@ function onClrGivenClick() {
   padding: 0;
   border: none;
   background: transparent;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
+  /* No click — scribble / ES sync only */
+  cursor: default;
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.std-mark:disabled {
-  cursor: default;
 }
 .std-adep > .std-mark,
 .std-adep > .std-entry {

@@ -702,15 +702,15 @@ function flushHotspotFlagsFromScribbles() {
   // Other-owned: only allow refuse scribble on inbound transfer (same as drag/clickspots)
   const canToggleClrCto = store.allowMoveOwnedStrip(s)
   if (canToggleClrCto) {
-    if (tags.read && hasShapeMatchedPaperScribble(id, 'clr-read')) {
-      // Std: Received is local-only; ESGG still treats Given/ES CLR as Received on
-      const alreadyOn = store.isStdLook
-        ? !!s.clearanceRead
-        : !!(s.clearance || s.clearanceReadback || s.clearanceRead)
+    // Std T-strips: only box 6 (Given) is detected → ES CLR. Box 5 ink stays visual-only.
+    if (
+      tags.read &&
+      !store.isStdLook &&
+      hasShapeMatchedPaperScribble(id, 'clr-read')
+    ) {
+      const alreadyOn = !!(s.clearance || s.clearanceReadback || s.clearanceRead)
       if (!alreadyOn) store.sendStripAction(id, 'toggleClearanceRead')
     }
-    // Std: do not also fire Given from the same zoom-close when Received ink matched —
-    // only apply Given if there is matching Given ink (independent boxes).
     if (tags.correct && hasShapeMatchedPaperScribble(id, 'clr-correct')) {
       const alreadyOn = !!(s.clearance || s.clearanceReadback)
       if (!alreadyOn) store.sendStripAction(id, 'toggleClearanceReadback')

@@ -1475,12 +1475,15 @@ class FlightStore {
     }
 
     /**
-     * AD (or unified / Landvetter): CLR Given may toggle EuroScope CLR for
-     * departures and local only — never for arrivals.
+     * CLR Given (box 6) may toggle EuroScope CLR for departures and local.
+     * Std T-strips: always (box 6 ↔ ES CLR). Paper AD/unified: yes.
+     * Paper TMA-only covering: no (board-local). Arrivals: never.
      */
     paperClrGivenDrivesEuroScope(stripType: string | undefined): boolean {
+        if (stripType !== "departure" && stripType !== "local") return false
+        if (this.config.look === "std") return true
         if (this.paperClrCheckboxesLocalOnly()) return false
-        return stripType === "departure" || stripType === "local"
+        return true
     }
 
     /**
@@ -4322,13 +4325,13 @@ class FlightStore {
                     flight.clearanceHoldUntil = undefined
                 }
                 flight.clearance = message.clearance
-                // T+P / TMA: CLR checkboxes are board-local — ignore ES CLR for cols 4/5
-                // so AD Given does not light TMA Given (and vice versa).
-                if (this.paperClrCheckboxesLocalOnly()) {
-                    // flight.clearance still tracks ES; checkboxes use local bits only
+                if (this.config.look === "std") {
+                    // T-strips: only box 6 (Given) tracks ES CLR; box 5 (Received) stays local/scribble.
+                    flight.clearanceReadback = !!message.clearance
+                } else if (this.paperClrCheckboxesLocalOnly()) {
+                    // Paper T+P / TMA: CLR checkboxes board-local — ignore ES CLR for cols 4/5.
                 } else {
-                    // ESGG: keep col 4/5 in lockstep with ES CLR.
-                    // Std: ES CLR maps to Given only — Received stays local.
+                    // ESGG AD: keep col 4/5 in lockstep with ES CLR.
                     // A confirmed DCL (WILCO/ROGER) keeps the right-box check if ES never latches CLR.
                     const dclConfirmed =
                         flight.dclStatus === "DONE" || flight.dclStatus === "WILCO"
@@ -4337,13 +4340,7 @@ class FlightStore {
                         dclConfirmed &&
                         !!flight.clearanceReadback &&
                         !message.clearance
-                    if (this.config.look === "std") {
-                        if (message.clearance) {
-                            flight.clearanceReadback = true
-                        } else {
-                            flight.clearanceReadback = false
-                        }
-                    } else if (message.clearance) {
+                    if (message.clearance) {
                         flight.clearanceRead = true
                         flight.clearanceReadback = true
                     } else if (keepPaperDclReadback) {
@@ -6871,6 +6868,8 @@ class FlightStore {
                 : this.paperClrCheckboxesLocalOnly()
                   ? undefined
                   : flight.clearance ?? undefined,
+            // Std: box 5 Received = local scribble only; box 6 Given ↔ ES CLR.
+            // Paper TMA: both local. Paper AD: lockstep with ES CLR.
             clearanceRead: paperFresh
                 ? undefined
                 : this.paperClrCheckboxesLocalOnly() || this.config.look === "std"
@@ -6883,7 +6882,9 @@ class FlightStore {
                 ? undefined
                 : this.paperClrCheckboxesLocalOnly()
                   ? flight.clearanceReadback || undefined
-                  : flight.clearance || flight.clearanceReadback || undefined,
+                  : this.config.look === "std"
+                    ? flight.clearance || flight.clearanceReadback || undefined
+                    : flight.clearance || flight.clearanceReadback || undefined,
             clearedForTakeoff,
             clearedToLand,
             airborne: flight.airborne,
