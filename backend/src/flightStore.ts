@@ -6708,7 +6708,8 @@ class FlightStore {
             callsign: anon ? '' : flight.callsign,
             rtfCallsign: anon ? undefined : getRtfCallsign(flight.callsign, flight.fplRemarks),
             communicationSuffix: anon ? undefined : formatCommunicationSuffix(flight.communicationType),
-            aircraftType: flight.aircraftType ?? (anon ? '' : 'UNKN'),
+            // Missing ATYP stays blank — never invent UNKN on the strip
+            aircraftType: flight.aircraftType?.trim() || '',
             wakeTurbulence,
             flightRules,
             adep: flight.origin ?? '????',
@@ -7152,9 +7153,13 @@ class FlightStore {
     /**
      * Explicitly print a strip (paper look). Creates from local flight or VATSIM FPL.
      * Forces placement even when outside normal eligibility range.
+     * `stripKind` applies when inventing a synthetic FPL (no network/local plan).
      */
-    async printStrip(callsign: string): Promise<ProcessMessageResult> {
-        return this.printStripFromExternal(callsign, {})
+    async printStrip(
+        callsign: string,
+        stripKind?: "departure" | "arrival" | "local",
+    ): Promise<ProcessMessageResult> {
+        return this.printStripFromExternal(callsign, stripKind ? { stripKind } : {})
     }
 
     /**
@@ -7185,8 +7190,8 @@ class FlightStore {
             sid?: string
             tas?: string
             rflFeet?: number
-            /** "departure" | "arrival" — used for ADEP/ADES defaults */
-            stripKind?: "departure" | "arrival"
+            /** Holder colour when inventing ADEP/ADES: blue DEP / yellow ARR / red LOCAL */
+            stripKind?: "departure" | "arrival" | "local"
         } = {},
         opts?: { systemInboundFallback?: boolean },
     ): Promise<ProcessMessageResult> {
@@ -7194,7 +7199,12 @@ class FlightStore {
         if (!cs) return {}
 
         const home = (this.config.myAirports[0] || "ESGG").toUpperCase()
-        const kind = overlay.stripKind === "arrival" ? "arrival" : "departure"
+        const kind: "departure" | "arrival" | "local" =
+            overlay.stripKind === "arrival"
+                ? "arrival"
+                : overlay.stripKind === "local"
+                  ? "local"
+                  : "departure"
 
         let flight = this.flights.get(cs)
 
@@ -7208,21 +7218,22 @@ class FlightStore {
 
         const overlayOrigin = overlay.origin?.trim().toUpperCase() || undefined
         const overlayDest = overlay.destination?.trim().toUpperCase() || undefined
+        const defaultOrigin =
+            kind === "arrival" ? "ZZZZ" : home
+        const defaultDest =
+            kind === "departure" ? "ZZZZ" : home
 
         if (!flight) {
-            const origin =
-                overlayOrigin ||
-                (kind === "departure" ? home : "ZZZZ")
-            const destination =
-                overlayDest ||
-                (kind === "arrival" ? home : "ZZZZ")
+            const origin = overlayOrigin || defaultOrigin
+            const destination = overlayDest || defaultDest
             flight = {
                 callsign: cs,
                 origin,
                 destination,
-                aircraftType: overlay.aircraftType?.toUpperCase(),
+                // Bare callsign print: no invented FRUL/ATYP — strip shows C/S only
+                aircraftType: overlay.aircraftType?.toUpperCase() || undefined,
                 wakeTurbulence: overlay.wakeTurbulence,
-                flightRules: overlay.flightRules || "I",
+                flightRules: overlay.flightRules || undefined,
                 route: overlay.route,
                 eobt: overlay.eobt,
                 ctot: overlay.ctot,
@@ -7240,10 +7251,10 @@ class FlightStore {
             if (overlayOrigin) flight.origin = overlayOrigin
             if (overlayDest) flight.destination = overlayDest
             if (!flight.origin) {
-                flight.origin = kind === "departure" ? home : "ZZZZ"
+                flight.origin = defaultOrigin
             }
             if (!flight.destination) {
-                flight.destination = kind === "arrival" ? home : "ZZZZ"
+                flight.destination = defaultDest
             }
             if (overlay.aircraftType) flight.aircraftType = overlay.aircraftType.toUpperCase()
             if (overlay.wakeTurbulence) flight.wakeTurbulence = overlay.wakeTurbulence
@@ -7284,6 +7295,10 @@ class FlightStore {
             systemInboundFallback: opts?.systemInboundFallback,
         })
         if (!created.strip) return created
+        // No real FPL — grey callsign like VFR create without match
+        if (flight.synthetic) {
+            created.strip.hasMatchingFlight = false
+        }
         return {
             ...created,
             cleanReprint: hadStrip || undefined,

@@ -85,7 +85,21 @@
               {{ match.origin }}→{{ match.destination }}
               <template v-if="match.aircraftType"> · {{ match.aircraftType }}</template>
             </span>
-            <span v-else>No FPL found</span>
+            <span v-else>No FPL — pick strip type</span>
+          </div>
+          <div v-if="showStripKindPicker" class="print-kind-row" role="group" aria-label="Strip type">
+            <button
+              v-for="opt in stripKindOptions"
+              :key="opt.kind"
+              type="button"
+              class="print-kind"
+              :class="[`print-kind-${opt.kind}`, { selected: noFplKind === opt.kind }]"
+              :title="opt.title"
+              @click="noFplKind = opt.kind"
+            >
+              <span class="print-kind-swatch" :class="`swatch-${opt.kind}`" />
+              <span class="print-kind-label">{{ opt.label }}</span>
+            </button>
           </div>
         </div>
 
@@ -179,6 +193,8 @@ type PrintMatch = {
   squawk?: string
 }
 
+type NoFplStripKind = 'departure' | 'arrival' | 'local'
+
 const props = defineProps<{ modelValue: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>()
 
@@ -190,6 +206,8 @@ const callsignInput = ref<HTMLInputElement | null>(null)
 const queueFilterInput = ref<HTMLInputElement | null>(null)
 const match = ref<PrintMatch | null>(null)
 const isSearching = ref(false)
+/** Holder colour when printing a callsign with no FPL (blue / yellow / red). */
+const noFplKind = ref<NoFplStripKind>('departure')
 let searchDebounce: ReturnType<typeof setTimeout> | undefined
 
 /** Top row — blanks with FPS box/grid borders */
@@ -207,7 +225,24 @@ const infoTemplates: Array<{ kind: PaperInfoKind; label: string }> = [
   { kind: 'prel_rojning', label: 'Prel nästa röjning' },
 ]
 
-const canPrintCallsign = computed(() => callsign.value.trim().length >= 2 && !!match.value)
+const stripKindOptions: Array<{ kind: NoFplStripKind; label: string; title: string }> = [
+  { kind: 'departure', label: 'DEP', title: 'Blue — departure' },
+  { kind: 'arrival', label: 'ARR', title: 'Yellow — arrival' },
+  { kind: 'local', label: 'LOC', title: 'Red — local' },
+]
+
+const showStripKindPicker = computed(
+  () =>
+    callsign.value.trim().length >= 2 &&
+    !isSearching.value &&
+    !match.value,
+)
+
+const canPrintCallsign = computed(() => {
+  const cs = callsign.value.trim()
+  if (cs.length < 2 || isSearching.value) return false
+  return !!match.value || !!noFplKind.value
+})
 
 const matchClass = computed(() => {
   if (isSearching.value) return 'is-searching'
@@ -223,6 +258,7 @@ watch(
       callsign.value = ''
       match.value = null
       isSearching.value = false
+      noFplKind.value = 'departure'
       if (isManual.value) store.listPendingPrint()
       nextTick(() => {
         if (isManual.value && store.pendingPrintFlights.length > 0) {
@@ -281,7 +317,12 @@ function onCallsignInput() {
 
 function onPrintCallsign() {
   if (!canPrintCallsign.value) return
-  store.printStrip(callsign.value.trim().toUpperCase())
+  const cs = callsign.value.trim().toUpperCase()
+  if (match.value) {
+    store.printStrip(cs)
+  } else {
+    store.printStrip(cs, noFplKind.value)
+  }
   emit('update:modelValue', false)
 }
 
@@ -414,6 +455,90 @@ function onPrintTemplate(kind: PaperInfoKind) {
 
 .print-match.is-missing {
   color: #e57373;
+}
+
+.print-kind-row {
+  display: flex;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.print-kind {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid #3a3d45;
+  border-radius: 4px;
+  background: #232528;
+  color: inherit;
+  cursor: pointer;
+}
+
+.print-kind:hover {
+  border-color: #888;
+  background: #2f3238;
+}
+
+.print-kind.selected {
+  border-color: #c9a227;
+  background: #2f3238;
+  box-shadow: inset 0 0 0 1px #c9a227;
+}
+
+.print-kind-swatch {
+  display: block;
+  width: 100%;
+  height: 22px;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: 2px 5px;
+  background: #fff;
+}
+
+.print-kind-swatch.swatch-departure {
+  border-color: #3a72d4;
+}
+
+.print-kind-swatch.swatch-arrival {
+  border-color: #daa520;
+}
+
+.print-kind-swatch.swatch-local {
+  border-color: transparent;
+  background-color: #fff;
+  background-image:
+    linear-gradient(#c62828, #c62828),
+    linear-gradient(#c62828, #c62828),
+    linear-gradient(#111, #111),
+    linear-gradient(#111, #111);
+  background-size:
+    5px 100%,
+    5px 100%,
+    calc(100% - 10px) 2px,
+    calc(100% - 10px) 2px;
+  background-position:
+    left top,
+    right top,
+    top left 5px,
+    bottom left 5px;
+  background-repeat: no-repeat;
+  background-origin: border-box;
+  background-clip: border-box;
+}
+
+.print-kind-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: #ccc;
+}
+
+.print-kind.selected .print-kind-label {
+  color: #fff;
 }
 
 .print-templates {

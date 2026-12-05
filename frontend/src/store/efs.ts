@@ -3922,10 +3922,17 @@ export const useEfsStore = defineStore("efs", () => {
         sendMessage({ type: 'listPendingPrint' })
     }
 
-    function printStrip(callsign: string) {
+    function printStrip(
+        callsign: string,
+        stripKind?: 'departure' | 'arrival' | 'local',
+    ) {
         const cs = callsign.trim().toUpperCase()
         if (cs) pendingPrintAnimCallsigns.add(cs)
-        sendMessage({ type: 'printStrip', callsign: cs || callsign })
+        sendMessage({
+            type: 'printStrip',
+            callsign: cs || callsign,
+            ...(stripKind ? { stripKind } : {}),
+        })
     }
 
     /** Force-create strip for ESSA/OTHER (search network). Prefer restoreStrip if in trash. */

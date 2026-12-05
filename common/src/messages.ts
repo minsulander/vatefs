@@ -970,6 +970,11 @@ export interface ListPendingPrintMessage {
 export interface PrintStripMessage {
     type: 'printStrip'
     callsign: string
+    /**
+     * When no FPL exists: holder colour / direction.
+     * blue=departure, yellow=arrival, red=local.
+     */
+    stripKind?: 'departure' | 'arrival' | 'local'
 }
 
 /** Force-create a strip for ESSA/OTHER workspace (search / network spawn) */

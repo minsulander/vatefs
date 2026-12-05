@@ -8508,7 +8508,13 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
             }
             void (async () => {
                 try {
-                    const result = await flightStore.printStrip(message.callsign)
+                    const stripKind =
+                        message.stripKind === "arrival" ||
+                        message.stripKind === "local" ||
+                        message.stripKind === "departure"
+                            ? message.stripKind
+                            : undefined
+                    const result = await flightStore.printStrip(message.callsign, stripKind)
                     if (result.softDeleted) {
                         console.log(`[PRINT] ${message.callsign} soft-deleted by rules`)
                         lastPendingPrintFp = ""
@@ -8517,14 +8523,16 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                         const applied = applyPrintStripResult(result)
                         if (applied) {
                             console.log(
-                                `[PRINT] Strip printed for ${message.callsign} -> ${applied.sectionId}`,
+                                `[PRINT] Strip printed for ${message.callsign}` +
+                                    (stripKind ? ` (${stripKind})` : "") +
+                                    ` -> ${applied.sectionId}`,
                             )
                         }
                     } else {
                         sendMessage(socket, {
                             type: "notify",
                             level: "info",
-                            text: `No FPL found for ${message.callsign.toUpperCase()}`,
+                            text: `Could not print ${message.callsign.toUpperCase()}`,
                         })
                         lastPendingPrintFp = ""
                         broadcastPendingPrintList()
