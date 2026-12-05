@@ -119,6 +119,15 @@
                         >
                             {{ fspCopied ? 'Copied' : 'Copy' }}
                         </v-btn>
+                        <v-btn
+                            size="small"
+                            variant="text"
+                            class="text-none"
+                            :disabled="!efs.fspServerEnabled"
+                            @click="clearFspServer"
+                        >
+                            Clear
+                        </v-btn>
                     </div>
                     <p class="text-caption text-grey mt-1">
                         Paste into VatIRIS → Settings → FSP Server URL (enable FSP there too).
@@ -181,6 +190,16 @@
                         @click="saveHoppieCode"
                     >
                         Save
+                    </v-btn>
+                    <v-btn
+                        size="small"
+                        variant="text"
+                        class="text-none"
+                        :disabled="!hoppieDraft && !efs.hoppieLogonCode"
+                        @mousedown.prevent
+                        @click="clearHoppieCode"
+                    >
+                        Clear
                     </v-btn>
                 </div>
                 <p v-if="hoppieError" class="text-caption hoppie-code-error mt-1">{{ hoppieError }}</p>
@@ -474,6 +493,16 @@
                 >
                     Save
                 </v-btn>
+                <v-btn
+                    size="small"
+                    variant="text"
+                    class="text-none"
+                    :disabled="!vatcanDraft && !efs.vatcanEventCode"
+                    @mousedown.prevent
+                    @click="clearVatcanCode"
+                >
+                    Clear
+                </v-btn>
             </div>
             <p class="text-caption text-grey mb-4" style="max-width: 36rem">
                 Empty disables EVT. When set, SAAB strips show <strong>EVT</strong> left of HP for
@@ -646,6 +675,13 @@ function saveHoppieCode() {
     efs.updateUserSettings({ hoppieLogonCode: trimmed })
 }
 
+function clearHoppieCode() {
+    hoppieDraft.value = ""
+    hoppieError.value = ""
+    hoppieFocused.value = false
+    if (efs.hoppieLogonCode) efs.updateUserSettings({ hoppieLogonCode: "" })
+}
+
 function onHoppieBlur() {
     hoppieFocused.value = false
     saveHoppieCode()
@@ -658,6 +694,12 @@ function saveVatcanCode() {
     efs.updateUserSettings({ vatcanEventCode: trimmed })
 }
 
+function clearVatcanCode() {
+    vatcanDraft.value = ""
+    vatcanFocused.value = false
+    if (efs.vatcanEventCode) efs.updateUserSettings({ vatcanEventCode: "" })
+}
+
 function onVatcanBlur() {
     vatcanFocused.value = false
     saveVatcanCode()
@@ -666,6 +708,11 @@ function onVatcanBlur() {
 function onFssReneEnabled(value: boolean | null) {
     if (typeof value !== "boolean") return
     efs.updateUserSettings({ fssReneEnabled: value })
+}
+
+function clearFspServer() {
+    if (!efs.fspServerEnabled) return
+    efs.updateUserSettings({ fspServerEnabled: false })
 }
 
 /** Prefer backend-reported LAN URL; fall back to this page's origin. */
