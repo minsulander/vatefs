@@ -37,3 +37,7 @@ coverage
 *.generated.wxs
 /notes
 /tmp-capture-frames/
+# Local mock traffic (never ship in MSI / dist)
+/backend/dev/
+*.mock.json
+/tmp/mock-*.json

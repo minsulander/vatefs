@@ -343,7 +343,12 @@ import { resolveEsmsPreferredSid, isEkchRwy30Active, collectEsmsSidsForTmaExit }
 import { resolveEsggPreferredSid, collectEsggSidsForTmaExit } from "./esgg-sid.js"
 import { resolveEsggDepApp, resolveEsggMapDelivery, resolveEsggMisapApp } from "./esgg-app.js"
 import { loadCtrData, checkCtrAtPosition, getCtrHealth } from "./ctr-data.js"
-import { mockMyselfUpdate } from "./mockPluginMessages.js"
+import {
+    mockMyselfUpdate,
+    readMockTrafficFile,
+    resolveMockTrafficPath,
+    type MockTrafficFile,
+} from "./mockPluginMessages.js"
 import {
     loadHoppieConfig,
     getLogonCode,
@@ -413,6 +418,8 @@ function parseArgs(): {
     airports?: string[]
     recordFile?: string
     mock?: boolean
+    /** Optional JSON traffic for --mock (also VATEFS_MOCK_FILE). Never shipped in dist. */
+    mockFile?: string
     viffBaseUrl?: string
     /** Mock: comma-separated ICAOs whose local TWR/AFIS freqs are spoofed as AFV RX (APP matchable separately) */
     afvRxAirports?: string[]
@@ -424,6 +431,8 @@ function parseArgs(): {
         airports?: string[]
         recordFile?: string
         mock?: boolean
+        /** Optional JSON traffic for --mock (also VATEFS_MOCK_FILE). Never shipped in dist. */
+        mockFile?: string
         viffBaseUrl?: string
         afvRxAirports?: string[]
     } = {}
@@ -442,6 +451,9 @@ function parseArgs(): {
             result.viffBaseUrl = args[++i]
         } else if (args[i] === "--mock") {
             result.mock = true
+        } else if ((args[i] === "--mock-file" || args[i] === "--mock-traffic") && args[i + 1]) {
+            result.mock = true
+            result.mockFile = args[++i]
         } else if ((args[i] === "--afv-rx" || args[i] === "--mock-afv-rx") && args[i + 1]) {
             // Comma-separated ICAOs: spoof those airports' local TWR/AFIS as AFV RX
             // (column match set also includes APP; spoof still injects tower/AFIS only)
@@ -1494,29 +1506,62 @@ let atisService: AtisService | null = null
 /** Set after ATIS starts; declared early so mock init's startAtisService() can assign it. */
 let getAtisHealth: () => FeedStatusItem = () => ({ ok: false, detail: "Not started" })
 
+// Optional external mock traffic (never shipped in dist — CLI / env only)
+let loadedMockTraffic: MockTrafficFile | undefined
+const mockTrafficPath = resolveMockTrafficPath(cliArgs.mockFile)
+if (mockTrafficPath) {
+    if (!cliArgs.mock) {
+        console.warn(
+            `[mock] Ignoring traffic file without --mock: ${mockTrafficPath}`,
+        )
+    } else {
+        try {
+            loadedMockTraffic = readMockTrafficFile(mockTrafficPath)
+            console.log(
+                `[mock] Loaded traffic file: ${mockTrafficPath} ` +
+                    `(${loadedMockTraffic.messages.length} msgs` +
+                    (loadedMockTraffic.backendStateUpdates.length
+                        ? `, ${loadedMockTraffic.backendStateUpdates.length} state updates`
+                        : "") +
+                    ")",
+            )
+        } catch (err) {
+            console.error(
+                `[mock] Failed to load traffic file: ${err instanceof Error ? err.message : err}`,
+            )
+            process.exit(1)
+        }
+    }
+}
+
 // Initialize store (with mock data if --mock flag is set)
 if (cliArgs.mock) {
+    const myself = loadedMockTraffic?.myselfUpdate ?? mockMyselfUpdate
     // Apply mock myselfUpdate for callsign/frequency/runways.
     // Do not override airports when --airport was given (e.g. ESSA + mock traffic).
-    setMyCallsign(cliArgs.callsign ?? mockMyselfUpdate.callsign)
+    setMyCallsign(cliArgs.callsign ?? myself.callsign)
     if (!cliArgs.airports?.length) {
-        const mockAirports = Object.keys(mockMyselfUpdate.rwyconfig).filter((a) => getAirportByIcao(a))
+        const mockAirports = Object.keys(myself.rwyconfig || {}).filter((a) =>
+            getAirportByIcao(a),
+        )
         if (mockAirports.length > 0) {
             setMyAirports(mockAirports)
         }
     }
-    setIsController(mockMyselfUpdate.controller)
-    setMyFrequency(mockMyselfUpdate.frequency)
-    setMyPositionId(mockMyselfUpdate.position ?? 'GG')
+    setIsController(myself.controller)
+    setMyFrequency(myself.frequency)
+    setMyPositionId(myself.position ?? "GG")
 
     // Extract active runways from mock rwyconfig
-    if (mockMyselfUpdate.rwyconfig) {
-        const activeRunways = extractActiveRunways(mockMyselfUpdate.rwyconfig as Record<string, Record<string, unknown>>)
+    if (myself.rwyconfig) {
+        const activeRunways = extractActiveRunways(
+            myself.rwyconfig as Record<string, Record<string, unknown>>,
+        )
         setActiveRunways(activeRunways)
     }
 
     // Set controller role from mock callsign (or CLI override)
-    const mockCs = (cliArgs.callsign ?? mockMyselfUpdate.callsign).toUpperCase()
+    const mockCs = (cliArgs.callsign ?? myself.callsign).toUpperCase()
     const mockRole = parseControllerRole(mockCs, staticConfig.myAirports)
     setMyRole(mockRole)
     // ESPA APP mock: primed approach freq + SI (ESE ESPA_APP = 125.455 / PAA)
@@ -1525,7 +1570,8 @@ if (cliArgs.mock) {
         setMyPositionId("PAA")
     }
     console.log(
-        `Mock data enabled (callsign: ${cliArgs.callsign ?? mockMyselfUpdate.callsign}, role: ${mockRole}, airports: ${staticConfig.myAirports.join(", ")})`,
+        `Mock data enabled (callsign: ${cliArgs.callsign ?? myself.callsign}, role: ${mockRole}, airports: ${staticConfig.myAirports.join(", ")})` +
+            (mockTrafficPath ? `; traffic: ${mockTrafficPath}` : "; traffic: none"),
     )
 
     if (isUnifiedPaperConfigFile(activeConfigFile)) {
@@ -1569,7 +1615,15 @@ if (cliArgs.mock) {
     // Start ATIS polling for mock mode
     startAtisService()
 }
-store.loadMockData(cliArgs.mock ?? false)
+store.loadMockData(
+    cliArgs.mock ?? false,
+    loadedMockTraffic
+        ? {
+              messages: loadedMockTraffic.messages,
+              backendStateUpdates: loadedMockTraffic.backendStateUpdates,
+          }
+        : undefined,
+)
 
 /** Must be declared before any startup path that may broadcast (realm / sync init). */
 const wsClients = new Set<WebSocket>()

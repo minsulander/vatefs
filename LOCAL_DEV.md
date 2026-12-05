@@ -39,13 +39,18 @@ npm start
 
 Öppna frontend-URL:en i webbläsaren. Den pratar WebSocket med backend på `ws://localhost:17770`.
 
-`--mock` = mock-flight data utan EuroScope (default ESGG). Bra för UI/regler-tweaks.
+`--mock` = mock-läge utan EuroScope (tom strip-store by default). Bra för UI/regler-tweaks.
+Sample-trafik **shippas inte** i dist/MSI — ladda en lokal JSON via CLI eller env.
 
 ## Vanliga flags (backend)
 
 ```bash
-# Mock ESGG (default med --mock)
-npm start -- --mock
+# Mock utan inbyggd trafik (tom bay)
+npm start -- --mock --airport ESGG --callsign ESGG_TWR
+
+# Mock + lokal trafikfil (utanför installer-paketet)
+npm start -- --mock --airport ESSV --callsign ESSV_TWR --mock-file ../tmp/mock-essv.json
+# eller: set VATEFS_MOCK_FILE=C:\path\to\mock-essv.json
 
 # Specifik airport / callsign
 npm start -- --mock --airport ESGG --callsign ESGG_TWR
@@ -56,6 +61,18 @@ npm start -- --mock --config ../data/config/esgg.yml
 
 # Utan mock = online via EuroScope-plugin (UDP 17771/17772)
 npm start
+```
+
+### Mock-trafik JSON
+
+`--mock-file` / `VATEFS_MOCK_FILE` accepterar antingen en array av plugin-meddelanden, eller:
+
+```json
+{
+  "messages": [ /* flightPlanDataUpdate / controllerAssignedDataUpdate / radarTargetPositionUpdate … */ ],
+  "backendStateUpdates": [ { "callsign": "SAS123", "airborne": true } ],
+  "myselfUpdate": { /* valfritt override av mock myself */ }
+}
 ```
 
 ## Tweaka samtidigt

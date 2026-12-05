@@ -149,7 +149,7 @@ Build outputs a `VatEFS.dll` that loads into EuroScope. The plugin:
 - `src/runway-data.ts` - Runway data loading from CSV
 - `src/hoppie-config.ts` - Hoppie logon code + DCL template loading from EuroScope files
 - `src/hoppie-service.ts` - Hoppie ACARS HTTP client (ping, poll, message parsing)
-- `src/mockPluginMessages.ts` - Mock data for testing (empty by default)
+- `src/mockPluginMessages.ts` - Mock bootstrap for `--mock` (traffic empty by default; load via `--mock-file` / `VATEFS_MOCK_FILE`)
 - `src/playback.ts` - Utility script for replaying recorded UDP messages
 
 ### Data Files

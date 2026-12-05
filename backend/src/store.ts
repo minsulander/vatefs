@@ -9,6 +9,7 @@ import {
     mockPluginMessages,
     mockBackendStateUpdates,
     MOCK_MYSELF_CALLSIGN,
+    type BackendStateUpdate,
 } from "./mockPluginMessages.js"
 import type { PluginMessage } from "./types.js"
 import { isPluginMessage } from "./types.js"
@@ -317,8 +318,17 @@ class EfsStore {
         return ids
     }
 
-    // Initialize store, optionally with mock data
-    loadMockData(useMocks: boolean = false) {
+    /**
+     * Initialize store, optionally with mock traffic.
+     * Built-in traffic arrays are empty — pass `traffic` from `--mock-file` / VATEFS_MOCK_FILE.
+     */
+    loadMockData(
+        useMocks: boolean = false,
+        traffic?: {
+            messages?: PluginMessage[]
+            backendStateUpdates?: BackendStateUpdate[]
+        },
+    ) {
         // Load layout from static config
         this.layout = JSON.parse(JSON.stringify(staticConfig.layout))
 
@@ -329,10 +339,17 @@ class EfsStore {
         flightStore.clear()
 
         if (useMocks) {
+            const messages = traffic?.messages?.length
+                ? traffic.messages
+                : mockPluginMessages
+            const updates = traffic?.backendStateUpdates?.length
+                ? traffic.backendStateUpdates
+                : mockBackendStateUpdates
+
             // Process mock plugin messages through the flight store.
             // Remap MOCK_MYSELF_CALLSIGN → actual myCallsign so --callsign still leaves strips editable.
             const myCs = (staticConfig.myCallsign || MOCK_MYSELF_CALLSIGN).toUpperCase()
-            for (const raw of mockPluginMessages) {
+            for (const raw of messages) {
                 let message = raw
                 if (
                     (raw.type === "controllerAssignedDataUpdate" ||
@@ -358,7 +375,7 @@ class EfsStore {
             }
 
             // Apply backend state updates (clearedToLand, airborne, mock TSAT)
-            for (const update of mockBackendStateUpdates) {
+            for (const update of updates) {
                 const result = flightStore.setBackendFlags(update.callsign, {
                     clearedToLand: update.clearedToLand,
                     airborne: update.airborne
@@ -372,7 +389,10 @@ class EfsStore {
                 }
             }
 
-            console.log(`Store loaded with mock data: ${this.strips.size} strips, ${this.layout.bays.length} bays`)
+            console.log(
+                `Store loaded with mock data: ${this.strips.size} strips, ${this.layout.bays.length} bays` +
+                    (messages.length ? ` (${messages.length} plugin msgs)` : " (no traffic file)"),
+            )
         } else {
             console.log(`Store initialized: ${this.layout.bays.length} bays (no mock data)`)
         }
