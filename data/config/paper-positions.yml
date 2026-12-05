@@ -21,6 +21,7 @@ airports:
   ESFR: [AD, T]
   ESIA: [AD, T]
   ESIB: [AD, T]
+  ESMQ: [AD, T]
   ESMV: [AD, T]
   ESNJ: [AD, T]
   ESOW: [AD, T]

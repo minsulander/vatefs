@@ -2469,6 +2469,11 @@ function pointerAsTouch(e: PointerEvent): Touch {
 function finishPaperBayDrop() {
   const stripId = props.strip.id
   const result = touchDrag.endDrag()
+  // Drag from box 1 / C/S would otherwise fire a ghost click → zoom
+  suppressNextClick = true
+  window.setTimeout(() => {
+    suppressNextClick = false
+  }, 400)
 
   if (result.isTrashDrop && result.data) {
     store.deleteStrip(result.data.stripId)
@@ -6224,6 +6229,11 @@ function onDragStart(event: DragEvent) {
 function onDragEnd() {
   isDragging.value = false
   markStripDragEnded()
+  // HTML5 drag from C/S can still synthesize a click → zoom
+  suppressNextClick = true
+  window.setTimeout(() => {
+    suppressNextClick = false
+  }, 400)
 }
 
 /** Elements under the finger that already have a real left-click action. */
@@ -6647,6 +6657,10 @@ function onDragAreaTouchCancel() {
     paperBayDragging = false
     klackGestureActive.value = false
     applyCockAfterUnifiedDrop(stripId, true)
+    suppressNextClick = true
+    window.setTimeout(() => {
+      suppressNextClick = false
+    }, 400)
   }
 
   touchStarted = false
@@ -6996,6 +7010,8 @@ function onGroundStateClick(action: string) {
 
 <style scoped>
 .flight-strip {
+  /* Pen/finger bay-drag: do not let the browser claim the gesture (pointercancel). */
+  touch-action: none;
   /* Type frame: sides wider, top/bottom = 1/4 of side width */
   --strip-type: #888;
   /* Amber highlight (transfer C/S, ASSUME text, action keys) — darker for readability */

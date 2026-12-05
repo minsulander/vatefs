@@ -19,8 +19,6 @@ const store = useEfsStore()
 
 /** Hide live ES ASSR when RTC ASSR Simulation applies (non–Typ 1 Swedish). */
 const displayAssr = computed(() => store.displayAssrForStrip(props.strip))
-/** Hide live ETA under the same simulation (ARR / local calculated arrival). */
-const hideSimEta = computed(() => store.isRtcAssrSimulationApplicable(props.strip))
 
 const stripIdRef = computed(() => props.strip.id)
 const { hasClrCorrectScribble } = useStripScribbles(stripIdRef, 'paper')
@@ -41,10 +39,9 @@ const timeText = computed(() => {
 const eobtText = computed(() => hhmm(props.strip.eobt))
 /**
  * Local: EOBT + filed EET (FPL) → calculated arrival (UTC HHmm).
- * Both from flight plan — missing either → blank. Hidden under RTC ASSR Simulation.
+ * FPL arithmetic — always shown (including non–Typ 1 / RTC ASSR Simulation).
  */
 const localArrivalText = computed(() => {
-  if (hideSimEta.value) return ''
   const eobt = eobtText.value
   const eet = hhmm(props.strip.filedEet)
   if (!eobt || !eet) return ''

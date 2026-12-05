@@ -91,6 +91,7 @@ import {
     isLopFprDepAirport,
     fprDepDisplayFix,
     parsePobFromRemarks,
+    isType1AtsAirport,
 } from "@vatefs/common"
 import { getTransitionAltitudeFt } from "./topsky-airspace.js"
 import { getRtfCallsign } from "./icao-airlines.js"
@@ -1271,15 +1272,33 @@ class FlightStore {
     }
 
     /**
+     * Typ 1 T strips (look:std): keep live TopSky ASSR — no reprint needed when SSR is assigned.
+     * Times (EOBT/ETA/…) still freeze until reprint.
+     */
+    private keepLivePrintSquawk(strip: FlightStrip): boolean {
+        if (this.config.look !== "std") return false
+        const kind = (strip.stripType || "").toLowerCase()
+        const tower = kind === "arrival" ? strip.ades : strip.adep || strip.airport
+        return isType1AtsAirport(tower)
+    }
+
+    /**
      * Paper/std: freeze printed times + SSR after first face; refresh only on clean reprint.
+     * Exception: Typ 1 T strips always show live ES ASSR.
      */
     private freezePaperPrintFace(strip: FlightStrip, paperFresh: boolean): void {
         if (!isPaperStripLook(this.config)) return
         const key = this.paperPrintSnapshotKey(strip.id)
         if (paperFresh) this.paperPrintSnapshots.delete(key)
+        const liveSquawk = strip.squawk
+        const keepSquawk = this.keepLivePrintSquawk(strip)
         const existing = this.paperPrintSnapshots.get(key)
         if (existing) {
             this.applyPaperPrintSnapshot(strip, existing)
+            if (keepSquawk) {
+                strip.squawk = liveSquawk
+                existing.squawk = liveSquawk
+            }
             return
         }
         this.paperPrintSnapshots.set(key, this.capturePaperPrintSnapshot(strip))
@@ -3251,7 +3270,7 @@ class FlightStore {
         }
         const menuAirports = standMenuAirports()
         if (!menuAirports.length) return
-        if (!isWithinRangeOfAnyAirport(message.latitude, message.longitude, menuAirports, 5)) {
+        if (!isWithinRangeOfAnyAirport(message.latitude, message.longitude, menuAirports, 5, getAirportCoords)) {
             this.radarOnlyTargets.delete(message.callsign.toUpperCase())
             return
         }
@@ -3277,7 +3296,7 @@ class FlightStore {
                 this.radarOnlyTargets.delete(key)
                 continue
             }
-            if (apt && !isWithinRangeOfAnyAirport(t.latitude, t.longitude, [apt], 5)) continue
+            if (apt && !isWithinRangeOfAnyAirport(t.latitude, t.longitude, [apt], 5, getAirportCoords)) continue
             out.push({
                 callsign: t.callsign,
                 latitude: t.latitude,

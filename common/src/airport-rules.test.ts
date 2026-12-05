@@ -4,6 +4,7 @@
 import {
     requiresAccCoordination,
     requiresSsrCoordination,
+    isType1AtsAirport,
     resolveEssaHeavyPreferredDepRwy,
     resolveEssaActiveDepRwyCorrection,
     isEsmsAutoCoordSid,
@@ -56,6 +57,9 @@ assert(requiresSsrCoordination("ESSB") === false, "ESSB Typ1 Bromma")
 assert(requiresSsrCoordination("ESMS") === false, "ESMS Typ1 Sturup")
 assert(requiresSsrCoordination("ESPA") === false, "ESPA Typ1 Luleå")
 assert(requiresSsrCoordination("ESNQ") === false, "ESNQ Typ1 Kiruna")
+assert(isType1AtsAirport("ESPA") === true, "ESPA is Typ 1 ATS")
+assert(isType1AtsAirport("ESOE") === false, "ESOE is not Typ 1 ATS")
+assert(isType1AtsAirport("espa") === true, "Typ 1 case-insensitive")
 assert(requiresSsrCoordination("EHAM") === false, "non-ES never SSR coord hide")
 assert(
     requiresSsrCoordination("ESGG", { stripType: "arrival", ades: "ESOE" }) === true,

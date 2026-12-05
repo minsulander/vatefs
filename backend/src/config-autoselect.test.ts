@@ -84,6 +84,7 @@ check("other Swedish TWR/APP fields → paper.yml", () => {
         "ESFR_TWR",
         "ESIA_APP",
         "ESIB_TWR",
+        "ESMQ_TWR",
         "ESMV_APP",
         "ESNJ_TWR",
         "ESPE_APP",

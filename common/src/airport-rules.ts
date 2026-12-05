@@ -202,6 +202,12 @@ const TYPE1_TOPSKY_SSR_AIRPORTS = new Set([
     "ESSV",
 ])
 
+/** True for Typ 1 / TopSky-linked ATS (live ES ASSR / ETA — not RTC SSR simulation). */
+export function isType1AtsAirport(icao: string | null | undefined): boolean {
+    if (!icao) return false
+    return TYPE1_TOPSKY_SSR_AIRPORTS.has(icao.trim().toUpperCase())
+}
+
 export type SsrCoordinationOpts = {
     /** Arrival → ADES is the tower; DEP/local → ADEP. */
     stripType?: string | null
@@ -224,7 +230,7 @@ export function requiresSsrCoordination(
     if (!raw) return false
     const icao = raw.trim().toUpperCase()
     if (!icao.startsWith("ES")) return false
-    if (TYPE1_TOPSKY_SSR_AIRPORTS.has(icao)) return false
+    if (isType1AtsAirport(icao)) return false
     return true
 }
 

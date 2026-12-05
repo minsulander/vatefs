@@ -14,6 +14,7 @@ const CONFIG_BY_CALLSIGN_PREFIX: ReadonlyArray<readonly [string, string]> = [
     ["ESFR", "paper.yml"],
     ["ESIA", "paper.yml"],
     ["ESIB", "paper.yml"],
+    ["ESMQ", "paper.yml"],
     ["ESMV", "paper.yml"],
     ["ESNJ", "paper.yml"],
     ["ESOW", "paper.yml"],

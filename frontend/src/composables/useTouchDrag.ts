@@ -380,12 +380,19 @@ export function useTouchDrag() {
    * After strip handlers run: if drag is still live, the source likely unmounted
    * (pin remount / auto-move) and pointerup never reached finishPaperBayDrop —
    * that leaves body.touch-dragging and a stuck grabbing cursor.
+   *
+   * Only force-clean when the source node is gone. Windows stylus often emits
+   * extra pointercancel / lostpointercapture / compat pointerup while the pen is
+   * still down — killing those mid-drag made the clone flash then freeze.
    */
   function cleanupIfStillDragging() {
     queueMicrotask(() => {
-      if (isDragging.value || dragClone.value || document.body.classList.contains('touch-dragging')) {
-        forceCleanup()
+      if (!isDragging.value && !dragClone.value && !document.body.classList.contains('touch-dragging')) {
+        return
       }
+      const source = dragElement.value
+      if (source?.isConnected) return
+      forceCleanup()
     })
   }
 

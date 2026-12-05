@@ -194,6 +194,7 @@ export type { EsggArrAppSide } from "./esgg-arr-sector.js"
 export {
     requiresAccCoordination,
     requiresSsrCoordination,
+    isType1AtsAirport,
     resolveEssaHeavyPreferredDepRwy,
     resolveEssaActiveDepRwyCorrection,
     ESMS_AUTO_COORD_INIT_XFL_FT,
