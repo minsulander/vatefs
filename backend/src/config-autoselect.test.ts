@@ -70,6 +70,33 @@ check("ESPA_* → paper.yml", () => {
     assert.equal(configFileForLoginCallsign("ESPA_F_APP"), "paper.yml")
 })
 
+check("ESOW_* → paper.yml (Västerås AD+T)", () => {
+    assert.equal(configFileForLoginCallsign("ESOW_APP"), "paper.yml")
+    assert.equal(configFileForLoginCallsign("ESOW_TWR"), "paper.yml")
+    assert.equal(configFileForLoginCallsign("ESOW_GND"), "paper.yml")
+})
+
+check("other Swedish TWR/APP fields → paper.yml", () => {
+    for (const cs of [
+        "ESCF_APP",
+        "ESCM_TWR",
+        "ESDF_APP",
+        "ESFR_TWR",
+        "ESIA_APP",
+        "ESIB_TWR",
+        "ESMV_APP",
+        "ESNJ_TWR",
+        "ESPE_APP",
+        "ESSP_TWR",
+        "ESSV_APP",
+        "ESTA_TWR",
+        "ESTL_APP",
+        "ESCF_F_APP",
+    ]) {
+        assert.equal(configFileForLoginCallsign(cs), "paper.yml", cs)
+    }
+})
+
 check("bare ESSA / ESSR → no autoselect", () => {
     assert.equal(configFileForLoginCallsign("ESSA"), undefined)
     assert.equal(configFileForLoginCallsign("ESSR"), undefined)

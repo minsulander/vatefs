@@ -515,8 +515,8 @@ export interface UiSettings {
     autoLopSsr: AutoLopSsrMode
     /**
      * RTC ASSR Simulation: at Swedish towers outside Typ 1 / TopSky fields,
-     * hide live ES ASSR on all strips (DEP/ARR/local) until manual entry or
-     * double-click TopSky generate/override.
+     * hide live ES ASSR and ETA on all strips (DEP/ARR/local) until manual
+     * ASSR entry or double-click TopSky generate/override (ASSR only; ETA stays hidden).
      * Default on. (Legacy settings key: rtcSsrSimulation — migrated on load.)
      */
     rtcAssrSimulation: boolean

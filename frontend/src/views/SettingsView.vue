@@ -335,10 +335,11 @@
                 @update:model-value="onRtcAssrSimulation"
             />
             <p class="text-caption text-grey ml-13" style="margin-top: -15px">
-                Non–Typ 1 Swedish towers (ESNS, ESOE, ESGJ, …): hide live ES ASSR on all strips
-                (DEP/ARR/local) until you enter a manual code (click) or double-click to generate via
-                TopSky — regardless of which bay/config is loaded. Typ 1 (ESSB, ESMS, ESPA, ÖKC, …)
-                and ESSA/ESGG keep the EuroScope code. On by default.
+                Non–Typ 1 Swedish towers (ESNS, ESOE, ESGJ, …): hide live ES ASSR and ETA on all
+                strips (DEP/ARR/local) until you enter a manual ASSR (click) or double-click to
+                generate via TopSky (ASSR only — ETA stays hidden). Applies regardless of which
+                bay/config is loaded. Typ 1 (ESSB, ESMS, ESPA, …) and ESSA/ESGG keep EuroScope
+                ASSR/ETA. On by default.
             </p>
 
             <v-switch

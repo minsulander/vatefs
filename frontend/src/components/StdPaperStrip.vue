@@ -20,8 +20,10 @@ const emit = defineEmits<{
 }>()
 const store = useEfsStore()
 
-/** Hide live ES ASSR when RTC ASSR Simulation applies (non–Typ 1 Swedish DEP). */
+/** Hide live ES ASSR when RTC ASSR Simulation applies (non–Typ 1 Swedish). */
 const displayAssr = computed(() => store.displayAssrForStrip(props.strip))
+/** Hide live ETA under the same simulation (ARR / local calculated arrival). */
+const hideSimEta = computed(() => store.isRtcAssrSimulationApplicable(props.strip))
 
 const stripIdRef = computed(() => props.strip.id)
 const { hasClrReadScribble, hasClrCorrectScribble } = useStripScribbles(
@@ -36,15 +38,19 @@ function hhmm(raw: string | undefined): string {
   return digits.length === 3 ? digits.padStart(4, '0') : digits.slice(0, 4)
 }
 
-const timeText = computed(() =>
-  hhmm(props.strip.stripType === 'arrival' ? props.strip.eta : props.strip.eobt),
-)
+const timeText = computed(() => {
+  if (props.strip.stripType === 'arrival') {
+    return hhmm(store.displayEtaForStrip(props.strip))
+  }
+  return hhmm(props.strip.eobt)
+})
 const eobtText = computed(() => hhmm(props.strip.eobt))
 /**
  * Local: EOBT + filed EET (FPL) → calculated arrival (UTC HHmm).
- * Both from flight plan — missing either → blank.
+ * Both from flight plan — missing either → blank. Hidden under RTC ASSR Simulation.
  */
 const localArrivalText = computed(() => {
+  if (hideSimEta.value) return ''
   const eobt = eobtText.value
   const eet = hhmm(props.strip.filedEet)
   if (!eobt || !eet) return ''

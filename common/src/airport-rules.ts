@@ -181,8 +181,8 @@ export function requiresAccCoordination(
 }
 
 /**
- * Typ 1 TWR/APP — TopSky-linked (live ES ASSR / AllocateSSR).
- * RTC ASSR Simulation hides ASSR on *all* paper strips at Swedish towers
+ * Typ 1 TWR/APP — TopSky-linked (live ES ASSR / AllocateSSR / ETA).
+ * RTC ASSR Simulation hides ASSR and ETA on *all* strips at Swedish towers
  * that are *not* in this set (DEP/ARR/local keyed off the tower ICAO).
  *
  * a–j: Bromma, Kiruna, Luleå, Ronneby, Sturup, Såtenäs, Umeå, Visby,
@@ -210,8 +210,9 @@ export type SsrCoordinationOpts = {
 }
 
 /**
- * True when the tower airport needs verbal-ACC SSR simulation (hide ES ASSR
- * until override). Applies to all strip types at non–Typ 1 Swedish towers.
+ * True when the tower airport needs verbal-ACC SSR/ETA simulation (hide live
+ * ES ASSR until override; ETA stays blank while simulation is on).
+ * Applies to all strip types at non–Typ 1 Swedish towers.
  * ARR keys off ADES; DEP/local/other key off ADEP. Non-ES never hides.
  */
 export function requiresSsrCoordination(

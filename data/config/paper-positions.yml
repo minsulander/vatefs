@@ -5,9 +5,31 @@
 #      frequency (not a _DIR login suffix)
 #
 # Airports not listed default to AD only. Do not invent positions.
-# ESGG is not listed: Landvetter stays on CD / GND / TWR (DEL / GND / TWR).
+# Not listed here (own layouts / AD-strip overlays):
+#   ESGG — Landvetter CD/GND/TWR (look: paper)
+#   ESMS / ESSB — AD-strip overlays; catalog AD only below
+#   ESSA — SAAB digital board
 
 airports:
+  # AD + T + P (ESE F_APP)
+  ESCF: [AD, T, P]
   ESPA: [AD, T, P]
+
+  # AD + T (TWR + APP in ESE; no director)
+  ESCM: [AD, T]
+  ESDF: [AD, T]
+  ESFR: [AD, T]
+  ESIA: [AD, T]
+  ESIB: [AD, T]
+  ESMV: [AD, T]
+  ESNJ: [AD, T]
+  ESOW: [AD, T]
+  ESPE: [AD, T]
+  ESSP: [AD, T]
+  ESSV: [AD, T]
+  ESTA: [AD, T]
+  ESTL: [AD, T]
+
+  # AD-strip tower overlays (APP not in this catalog)
   ESMS: [AD]
   ESSB: [AD]

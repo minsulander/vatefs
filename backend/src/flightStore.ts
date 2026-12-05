@@ -985,6 +985,19 @@ const ROF_FLASH_MS = 60_000
 /** Must stay stationary at a stand this long before Auto PARK fires */
 const AUTO_PARK_DWELL_MS = 3_000
 
+/** Printed paper/std face fields — not overwritten by live ES until reprint. */
+type PaperPrintSnapshot = {
+    eobt?: string
+    eta?: string
+    ete?: number
+    filedEet?: string
+    squawk?: string
+    ctot?: string
+    ctotCancelled?: boolean
+    ctotReason?: string
+    sectorEntryMin?: number
+}
+
 class FlightStore {
     private flights: Map<string, Flight> = new Map()
     private config: EfsStaticConfig
@@ -1021,6 +1034,13 @@ class FlightStore {
     /** Callsigns explicitly printed (or auto-printed); required before strip create in manual mode.
      * Keys are family-aware (`CALLSIGN`, `CALLSIGN#ad`, `CALLSIGN#tma`). */
     private printedCallsigns: Set<string> = new Set()
+
+    /**
+     * Paper/std print face: EOBT/ETA/SSR(/CTOT/ETN) frozen at first createStrip after print.
+     * Live Flight keeps updating for rules; only an explicit reprint replaces the snapshot.
+     * Keys match normalizeAssignmentKey (uppercase).
+     */
+    private paperPrintSnapshots: Map<string, PaperPrintSnapshot> = new Map()
 
     /** Last resolved paper strip family — used to detect covering split/unify. */
     private lastPaperStripFamily: BackendPaperStripFamily | null = null
@@ -1205,7 +1225,64 @@ class FlightStore {
     }
 
     clearStripPrinted(callsign: string): void {
-        this.printedCallsigns.delete(this.normalizeAssignmentKey(callsign).toUpperCase())
+        const key = this.normalizeAssignmentKey(callsign).toUpperCase()
+        this.printedCallsigns.delete(key)
+        this.clearPaperPrintSnapshotsForCallsign(callsign)
+    }
+
+    private paperPrintSnapshotKey(stripId: string): string {
+        return this.normalizeAssignmentKey(stripId).toUpperCase()
+    }
+
+    private clearPaperPrintSnapshotsForCallsign(callsign: string): void {
+        const bare = callsignFromPaperStripId(callsign).toUpperCase()
+        for (const key of [...this.paperPrintSnapshots.keys()]) {
+            const keyBare = callsignFromPaperStripId(key).toUpperCase()
+            if (key === bare || keyBare === bare || key.startsWith(`${bare}@`) || key.startsWith(`${bare}#`)) {
+                this.paperPrintSnapshots.delete(key)
+            }
+        }
+    }
+
+    private capturePaperPrintSnapshot(strip: FlightStrip): PaperPrintSnapshot {
+        return {
+            eobt: strip.eobt,
+            eta: strip.eta,
+            ete: strip.ete,
+            filedEet: strip.filedEet,
+            squawk: strip.squawk,
+            ctot: strip.ctot,
+            ctotCancelled: strip.ctotCancelled,
+            ctotReason: strip.ctotReason,
+            sectorEntryMin: strip.sectorEntryMin,
+        }
+    }
+
+    private applyPaperPrintSnapshot(strip: FlightStrip, snap: PaperPrintSnapshot): void {
+        strip.eobt = snap.eobt
+        strip.eta = snap.eta
+        strip.ete = snap.ete
+        strip.filedEet = snap.filedEet
+        strip.squawk = snap.squawk
+        strip.ctot = snap.ctot
+        strip.ctotCancelled = snap.ctotCancelled
+        strip.ctotReason = snap.ctotReason
+        strip.sectorEntryMin = snap.sectorEntryMin
+    }
+
+    /**
+     * Paper/std: freeze printed times + SSR after first face; refresh only on clean reprint.
+     */
+    private freezePaperPrintFace(strip: FlightStrip, paperFresh: boolean): void {
+        if (!isPaperStripLook(this.config)) return
+        const key = this.paperPrintSnapshotKey(strip.id)
+        if (paperFresh) this.paperPrintSnapshots.delete(key)
+        const existing = this.paperPrintSnapshots.get(key)
+        if (existing) {
+            this.applyPaperPrintSnapshot(strip, existing)
+            return
+        }
+        this.paperPrintSnapshots.set(key, this.capturePaperPrintSnapshot(strip))
     }
 
     /**
@@ -1966,9 +2043,12 @@ class FlightStore {
 
         this.clearUtflygningPinned(callsign)
         this.deleteAssignment(callsign)
+        this.clearPaperPrintSnapshotsForCallsign(callsign)
         this.markStripPrinted(callsign)
         // Soft-delete reason for trash (old G/A strip kept for recovery)
         flight.lastDeleteRule = 'goa_app_assume'
+        // New printed face — capture ETA/SSR/times from live Flight on next createStrip
+        flight.paperFreshPrint = true
 
         const inboundBayId = this.config.sectionToBay.get('inbound')
         let strip: FlightStrip | undefined
@@ -6715,7 +6795,7 @@ class FlightStore {
             : airport
               ? stripIdForAirport(flight.callsign, airport)
               : paperFamilyStripId(flight.callsign, family)
-        return {
+        const strip: FlightStrip = {
             id: stripId,
             syncKey: stripId,
             paperStripFamily: family === "unified" ? undefined : family,
@@ -6925,6 +7005,8 @@ class FlightStore {
             groundstate: flight.groundstate || undefined,
             airport
         }
+        this.freezePaperPrintFace(strip, paperFresh)
+        return strip
     }
 
     /**
@@ -7011,6 +7093,7 @@ class FlightStore {
         this.stripAssignments.clear()
         this.positionCounters.clear()
         this.printedCallsigns.clear()
+        this.paperPrintSnapshots.clear()
         this.lastPaperStripFamily = null
         this.radarOnlyTargets.clear()
         this.appTransferPinSession.clear()
@@ -7033,6 +7116,7 @@ class FlightStore {
         this.stripAssignments.clear()
         this.positionCounters.clear()
         this.printedCallsigns.clear()
+        this.paperPrintSnapshots.clear()
         this.appTransferPinSession.clear()
         this.appTransferDragReleased.clear()
         this.gndTaxiPinSession.clear()
@@ -7342,6 +7426,8 @@ class FlightStore {
             flight.lastSectionRule = undefined
         }
         flight.paperFreshPrint = true
+        // Drop frozen print face so the next createStrip captures live times/SSR
+        this.clearPaperPrintSnapshotsForCallsign(flight.callsign)
     }
 
     /**

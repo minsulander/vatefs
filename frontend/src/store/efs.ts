@@ -3341,20 +3341,25 @@ export const useEfsStore = defineStore("efs", () => {
     }
 
     /**
+     * RTC ASSR Simulation applies to this strip's tower (ignores per-strip ASSR override).
+     * Non–Typ 1 Swedish towers (e.g. ESNS): blank live ES ASSR + ETA.
+     * ARR keys off ADES; DEP/local off ADEP. Typ 1 (ESSB/ESMS/ESPA/…) keep live ES data.
+     */
+    function isRtcAssrSimulationApplicable(strip: FlightStrip): boolean {
+        if (!rtcAssrSimulation.value) return false
+        return requiresSsrCoordination(strip.adep, {
+            stripType: strip.stripType,
+            ades: strip.ades,
+        })
+    }
+
+    /**
      * Hide live ES ASSR (manual/coordination mode) for this strip.
-     * Non–Typ 1 Swedish towers (e.g. ESNS): blank ASSR on all strips (DEP/ARR/local).
-     * ARR keys off ADES; DEP/local off ADEP. Typ 1 (ESSB/ESMS/ESPA/ÖKC/…) keep ES ASSR.
+     * Per-strip override (manual entry / TopSky generate) shows live ASSR again;
+     * ETA stays hidden while simulation remains applicable.
      */
     function isSsrCoordinationActive(strip: FlightStrip): boolean {
-        if (!rtcAssrSimulation.value) return false
-        if (
-            !requiresSsrCoordination(strip.adep, {
-                stripType: strip.stripType,
-                ades: strip.ades,
-            })
-        ) {
-            return false
-        }
+        if (!isRtcAssrSimulationApplicable(strip)) return false
         if (ssrCoordOverrideIds.value.has(strip.id)) return false
         return true
     }
@@ -3363,6 +3368,12 @@ export const useEfsStore = defineStore("efs", () => {
     function displayAssrForStrip(strip: FlightStrip): string {
         if (!isSsrCoordinationActive(strip)) return strip.squawk || ''
         return manualSsrByStripId.value.get(strip.id) || ''
+    }
+
+    /** ETA shown on strip: blank under RTC ASSR Simulation (non–Typ 1). */
+    function displayEtaForStrip(strip: FlightStrip): string {
+        if (isRtcAssrSimulationApplicable(strip)) return ''
+        return strip.eta || ''
     }
 
     function setManualSsr(stripId: string, code: string) {
@@ -4516,8 +4527,10 @@ export const useEfsStore = defineStore("efs", () => {
         autoLopSsr,
         rtcAssrSimulation,
         contactMeEnabled,
+        isRtcAssrSimulationApplicable,
         isSsrCoordinationActive,
         displayAssrForStrip,
+        displayEtaForStrip,
         setManualSsr,
         overrideSsrCoordination,
         stampQnhGivenForAirport,

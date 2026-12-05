@@ -3101,7 +3101,9 @@ function formatPaperHhmm(hhmm: string | undefined): string {
 
 const paperEobt = computed(() => formatPaperHhmm(props.strip.eobt))
 const paperPrimaryTime = computed(() =>
-  isArrLayout.value ? formatPaperHhmm(props.strip.eta) : formatPaperHhmm(props.strip.eobt),
+  isArrLayout.value
+    ? formatPaperHhmm(store.displayEtaForStrip(props.strip))
+    : formatPaperHhmm(props.strip.eobt),
 )
 
 /** Paper ARR airport for sector box (ADES / strip airport / RTC column / session). */
@@ -3163,7 +3165,8 @@ const paperEsggHasSectorEntry = computed(() => {
  * - ESGG: ETN when sector entry known, else ETA
  */
 const paperEsggArrEtn = computed(() => {
-  if (paperEssbArr.value) return formatPaperHhmm(props.strip.eta)
+  // ESSB/ESGG are Typ 1 — simulation does not blank; still route ETA via helper.
+  if (paperEssbArr.value) return formatPaperHhmm(store.displayEtaForStrip(props.strip))
   if (!paperEsggArr.value) return ''
   if (paperEsggHasSectorEntry.value) {
     const min = props.strip.sectorEntryMin!
@@ -3172,7 +3175,7 @@ const paperEsggArrEtn = computed(() => {
     const mm = String(t.getUTCMinutes()).padStart(2, '0')
     return `${hh}${mm}`
   }
-  return formatPaperHhmm(props.strip.eta)
+  return formatPaperHhmm(store.displayEtaForStrip(props.strip))
 })
 
 const paperEsggArrTimeTitle = computed(() => {
@@ -5201,7 +5204,7 @@ const primaryTimeValue = computed(() => {
     case 'eobt':
       return formatHhmmColon(props.strip.eobt)
     case 'eta':
-      return formatHhmmColon(props.strip.eta)
+      return formatHhmmColon(store.displayEtaForStrip(props.strip))
     default:
       return ''
   }

@@ -83,6 +83,27 @@ check("primary paper airport prefers callsign over ESNP sibling", () => {
     assert.equal(primaryPaperAirport(["ESNP", "ESPA"]), "ESPA")
 })
 
+check("ESOW catalog AD+T: APP alone covers AD board; TWR online → APP on T board", () => {
+    assert.deepEqual(paperAvailableForAirports(["ESOW"], "ESOW_APP"), ["AD", "T"])
+    assert.deepEqual(paperAvailableForAirports(["ESOW"], "ESOW_TWR"), ["AD", "T"])
+    const avail = ["AD", "T"] as const
+    const soloApp = computePaperStaffedRoles("T", [], [...avail])
+    assert.deepEqual(computeAutoPaperRoles("T", soloApp, [...avail]), ["AD", "T"])
+    assert.equal(paperIsTowerWithoutAd(["AD", "T"]), false)
+    const withTwr = computePaperStaffedRoles("T", ["AD"], [...avail])
+    assert.deepEqual(computeAutoPaperRoles("T", withTwr, [...avail]), ["T"])
+    assert.deepEqual(computeAutoPaperRoles("AD", withTwr, [...avail]), ["AD"])
+    assert.equal(paperIsTowerWithoutAd(["T"]), true)
+})
+
+check("Swedish TWR/APP catalog (excl. GG/MS/SA/SB)", () => {
+    assert.deepEqual(paperAvailableForAirports(["ESCF"], "ESCF_APP"), ["AD", "T", "P"])
+    assert.deepEqual(paperAvailableForAirports(["ESDF"], "ESDF_TWR"), ["AD", "T"])
+    assert.deepEqual(paperAvailableForAirports(["ESSV"], "ESSV_APP"), ["AD", "T"])
+    assert.deepEqual(paperAvailableForAirports(["ESMS"], "ESMS_TWR"), ["AD"])
+    assert.deepEqual(paperAvailableForAirports(["ESSB"], "ESSB_APP"), ["AD"])
+})
+
 check("director is ESE _F_APP, not _DIR", () => {
     assert.equal(isEseDirectorCallsign("ESPA_F_APP"), true)
     assert.equal(isEseDirectorCallsign("ESPA_APP"), false)
