@@ -1417,13 +1417,19 @@ class EfsStore {
             }
         }
 
+        // Framed blanks: no invented FRUL/WTC (T/AD templates must stay empty)
+        const isFramedBlank =
+            paperInfoKind === 'empty_frame' ||
+            paperInfoKind === 'empty_arr' ||
+            paperInfoKind === 'empty_dep'
+
         const strip: FlightStrip = {
             id: stripId,
             syncKey: stripId,
             callsign: '',
             aircraftType: '',
-            wakeTurbulence: 'M',
-            flightRules: 'V',
+            wakeTurbulence: isFramedBlank ? undefined : 'M',
+            flightRules: isFramedBlank ? undefined : 'V',
             adep: '',
             ades: '',
             stripType: 'note',

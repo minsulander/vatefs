@@ -613,8 +613,13 @@ function clickThroughToStrip(clientX: number, clientY: number) {
   if (!el) return
   const target = closestClickTarget(el, ZOOM_INTERACTIVE_CLICK_SELECTOR)
   if (!target) return
-  // Never treat note body as a press (would close / no-op instead of plupp)
-  if (target.closest('.note-content, .note-display')) return
+  // Notes / blank paper holders: body is ink, not databox click-through
+  if (
+    isNote.value ||
+    target.closest('.note-content, .note-display, .paper-info-body')
+  ) {
+    return
+  }
   dispatchSyntheticClick(target, clientX, clientY)
 }
 
@@ -954,8 +959,11 @@ function onDrawPointerUp(event: PointerEvent) {
     const y = event.clientY
     const under = elementUnderDraw(x, y)
     const interactive = closestClickTarget(under, ZOOM_INTERACTIVE_CLICK_SELECTOR)
+    // Blank ARR/DEP use paper-flight cells — still ink surface for note templates
     const onInteractive =
-      !!interactive && !interactive.closest('.note-content, .note-display')
+      !!interactive &&
+      !isNote.value &&
+      !interactive.closest('.note-content, .note-display, .paper-info-body')
     resetDrawPointerState()
     if (onInteractive) {
       // Action key / expander / databox / clickzone / zoom key

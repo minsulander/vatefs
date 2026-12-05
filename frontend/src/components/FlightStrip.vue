@@ -264,7 +264,9 @@
     ref="stripHostEl"
     class="strip-host"
     :class="{
-      'strip-host--paper': (paperLook || stdLook) && (!isNote || isPaperEmptyFlightHolder) && !isVehicle,
+      'strip-host--paper':
+        ((paperLook || stdLook) && (!isNote || isPaperEmptyFlightHolder) && !isVehicle) ||
+        usePaperHolderChrome,
       'strip-host--cocked':
         !isLargeView && !paperLook && !stdLook && (!!strip.klack || klackPulling),
       'strip-host--saab-cock': showSaabCockEdges,
@@ -317,15 +319,18 @@
     :class="[stripTypeClass, {
       dragging: isDragging,
       'is-bottom': strip.bottom,
-      'strip-note-layout': isNote && !isPaperEmptyFlightHolder,
+      /* Info/blank holders use paper frame chrome — not the thin SAAB note row */
+      'strip-note-layout': isNote && !isPaperEmptyFlightHolder && !isPaperInfoHolder,
       'strip-vehicle-layout': isVehicle,
       'look-essa': isVehicle && store.essaRolesMode,
-      'look-paper': (paperLook || stdLook) && (!isNote || isPaperEmptyFlightHolder) && !isVehicle,
+      'look-paper':
+        ((paperLook || stdLook) && (!isNote || isPaperEmptyFlightHolder) && !isVehicle) ||
+        usePaperHolderChrome,
       'look-std': stdLook,
-      'paper-info-holder': paperLook && isPaperInfoHolder,
-      'paper-empty-frame': paperLook && paperInfoKind === 'empty_frame',
-      'paper-empty-arr': paperLook && paperInfoKind === 'empty_arr',
-      'paper-empty-dep': paperLook && paperInfoKind === 'empty_dep',
+      'paper-info-holder': paperFpsBoard && isPaperInfoHolder,
+      'paper-empty-frame': paperFpsBoard && paperInfoKind === 'empty_frame',
+      'paper-empty-arr': paperFpsBoard && paperInfoKind === 'empty_arr',
+      'paper-empty-dep': paperFpsBoard && paperInfoKind === 'empty_dep',
       'auto-move-hidden': isAutoMoving,
       'print-anim-hidden': isPrinting,
       'layout-arr': isArrLayout,
@@ -411,8 +416,8 @@
           />
         </svg>
       </div>
-      <!-- Paper: delete via drag to trash — no X -->
-      <div v-if="!isLargeView && !paperLook" class="note-actions">
+      <!-- Paper/std FPS: delete via drag to trash — no X -->
+      <div v-if="!isLargeView && !paperFpsBoard" class="note-actions">
         <StripCloseButton @click="onNoteClose" />
       </div>
     </template>
@@ -448,7 +453,8 @@
         </svg>
         <span v-else class="note-display note-empty">Click to scribble...</span>
       </div>
-      <div v-if="!isLargeView && !paperLook" class="note-actions">
+      <!-- Paper/std FPS: delete via drag to trash — no X -->
+      <div v-if="!isLargeView && !paperFpsBoard" class="note-actions">
         <StripCloseButton @click="onNoteClose" />
       </div>
     </template>
@@ -545,7 +551,11 @@
     </template>
 
     <template v-else-if="stdLook">
-      <div class="std-zoom-body">
+      <div
+        class="std-zoom-body"
+        @click.stop="isPaperEmptyFlightHolder ? onNoteClick() : undefined"
+        @touchend="isPaperEmptyFlightHolder ? onNoteTouch($event) : undefined"
+      >
         <svg
           v-if="showStripScribbles"
           class="strip-scribble-layer"
@@ -581,8 +591,8 @@
       </div>
     </template>
 
-    <!-- Paper FPS strip (ESGG) — VatFSP field grid in SAAB outer size -->
-    <template v-else-if="paperLook || isPaperEmptyFlightHolder">
+    <!-- Paper AD strip (ESGG / MS / SB) — VatFSP field grid; blanks on AD boards only -->
+    <template v-else-if="paperLook || (isPaperEmptyFlightHolder && !paperFpsBoard)">
       <div class="paper-with-actions">
       <div
         class="paper-flight"
@@ -643,17 +653,30 @@
             <div class="pg-meta">
               <span
                 class="pg-frul"
-                :title="isPaperEmptyFlightHolder ? undefined : paperTip('FRUL', 'Flight rules')"
-              >{{ isPaperEmptyFlightHolder ? '' : (strip.flightRules || 'I') }}</span>
+                :title="
+                  isPaperEmptyFlightHolder || paperCallsignOnly
+                    ? undefined
+                    : paperTip('FRUL', 'Flight rules')
+                "
+              >{{
+                isPaperEmptyFlightHolder || paperCallsignOnly
+                  ? ''
+                  : strip.flightRules || 'I'
+              }}</span>
               <span
                 class="pg-atyp-wtc"
-                :class="{ ghost: !strip.aircraftType?.trim() }"
+                :class="{ ghost: !paperAtypText }"
                 :title="
-                  isPaperEmptyFlightHolder
+                  isPaperEmptyFlightHolder || paperCallsignOnly
                     ? undefined
-                    : paperTip('ATYP', strip.aircraftType?.trim() ? `Aircraft type ${strip.aircraftType.trim()}` : 'Aircraft type')
+                    : paperTip(
+                        'ATYP',
+                        paperAtypText
+                          ? `Aircraft type ${paperAtypText}`
+                          : 'Aircraft type',
+                      )
                 "
-              >{{ strip.aircraftType?.trim() || '' }}<template v-if="!isPaperEmptyFlightHolder && strip.wakeTurbulence && strip.aircraftType?.trim()"> <span
+              >{{ paperAtypText }}<template v-if="paperShowWtc"> <span
                   class="pg-wtc"
                   :class="{ 'pg-wtc-circled': wtcPaperCircled, 'pg-wtc-black': wtcBlackSquareHighlight }"
                   :title="paperTip('WTC', `Wake turbulence ${strip.wakeTurbulence}`)"
@@ -901,9 +924,9 @@
               >{{ paperNonStdRwyAboveAdep }}</span>
               <div
                 class="pg-ad-code"
-                :class="{ ghost: !strip.adep || strip.adep === '????' || strip.adep === 'ZZZZ' }"
-                :title="paperTip('ADEP', strip.adepName || 'ADEP')"
-              >{{ strip.adep && strip.adep !== '????' ? strip.adep : '' }}</div>
+                :class="{ ghost: !paperAdepText }"
+                :title="paperAdepText ? paperTip('ADEP', strip.adepName || 'ADEP') : undefined"
+              >{{ paperAdepText }}</div>
             </div>
             <!-- Item 18 STS/ — center of ADEP|ADES, top half of airport row -->
             <div v-if="strip.sts" class="pg-sts" :title="`STS/${strip.sts}`">{{ strip.sts }}</div>
@@ -938,9 +961,9 @@
               >{{ paperNonStdRwyAboveAdes }}</span>
               <div
                 class="pg-ad-code"
-                :class="{ ghost: !strip.ades || strip.ades === '????' || strip.ades === 'ZZZZ' }"
-                :title="paperTip('ADES', strip.adesName || 'ADES')"
-              >{{ strip.ades && strip.ades !== '????' ? strip.ades : '' }}</div>
+                :class="{ ghost: !paperAdesText }"
+                :title="paperAdesText ? paperTip('ADES', strip.adesName || 'ADES') : undefined"
+              >{{ paperAdesText }}</div>
             </div>
           </div>
 
@@ -1860,21 +1883,48 @@ const paperLook = computed(() => {
   if (store.isPaperLook) return true
   return rtcColumnStripKind(rtcColumnIcao.value) === 'paper'
 })
-/** Generic paper strip: STD session, or a non-ESGG RTC column set to paper. */
-const stdLook = computed(() => {
-  if (props.forceLook === 'std') return !isNote.value && !isVehicle.value
+/**
+ * Paper FPS board (AD look:paper or T look:std), including for notes/vehicles.
+ * Defined before stdLook so framed blanks can share the T template on std boards.
+ */
+const paperFpsBoard = computed(() => {
+  if (props.forceLook === 'paper' || props.forceLook === 'std') return true
+  if (store.isPaperLook || store.isStdLook) return true
+  const kind = rtcColumnStripKind(rtcColumnIcao.value)
+  return kind === 'paper' || kind === 'std'
+})
+/** True on a std / T-strip board (session or RTC column). */
+const onStdBoard = computed(() => {
+  if (props.forceLook === 'std') return true
   if (props.forceLook === 'paper') return false
-  if (isNote.value || isVehicle.value) return false
   if (store.isStdLook) return true
   return rtcColumnStripKind(rtcColumnIcao.value) === 'std'
+})
+/**
+ * Generic T strip: STD session / column.
+ * Framed blank notes (empty_arr/dep/frame) use this template on T boards
+ * (not the AD VatFSP grid).
+ */
+const stdLook = computed(() => {
+  if (isVehicle.value) return false
+  if (props.forceLook === 'paper') return false
+  if (isNote.value) {
+    // empty_frame / empty_arr / empty_dep → StdPaperStrip on T boards only
+    return (
+      onStdBoard.value &&
+      (props.strip.paperInfoKind === 'empty_frame' ||
+        props.strip.paperInfoKind === 'empty_arr' ||
+        props.strip.paperInfoKind === 'empty_dep')
+    )
+  }
+  if (props.forceLook === 'std') return true
+  return onStdBoard.value
 })
 const zoomStripScalePercent = useZoomStripScalePercent()
 const stripElement = ref<HTMLElement | null>(null)
 const isDragging = ref(false)
 const stripIdRef = computed(() => props.strip.id)
-const scribbleCanvas = computed(() =>
-  paperLook.value || stdLook.value ? 'paper' : 'saab',
-)
+const scribbleCanvas = computed(() => (paperFpsBoard.value ? 'paper' : 'saab'))
 const {
   strokes: stripScribbles,
   hasClrReadScribble,
@@ -1918,9 +1968,9 @@ const showStripScribbles = computed(
     (stripScribbles.value.length > 0 || !!props.activeScribbleStroke),
 )
 
-/** SAAB look always draws black; paper and generic paper use per-stroke blue/red. */
+/** SAAB look always draws black; paper/std FPS (incl. blank notes) use blue/red. */
 function scribbleStrokeHex(color: ScribbleInk | undefined): string {
-  if (!paperLook.value && !stdLook.value) return SCRIBBLE_INK_HEX.black
+  if (!paperFpsBoard.value) return SCRIBBLE_INK_HEX.black
   return SCRIBBLE_INK_HEX[color ?? 'blue']
 }
 
@@ -2996,6 +3046,36 @@ const isPaperInfoHolder = computed(() => {
 const isPaperEmptyFlightHolder = computed(() => {
   const k = paperInfoKind.value
   return k === 'empty_frame' || k === 'empty_arr' || k === 'empty_dep'
+})
+/** Blank / info note templates on paper or std boards — coloured holder rails. */
+const usePaperHolderChrome = computed(
+  () => paperFpsBoard.value && (isPaperInfoHolder.value || isPaperEmptyFlightHolder.value),
+)
+/** No-FPL / unmatched callsign print — no invented FRUL or ADEP/ADES. */
+const paperCallsignOnly = computed(() => props.strip.hasMatchingFlight === false)
+const paperAtypText = computed(() => {
+  if (isPaperEmptyFlightHolder.value) return ''
+  const t = props.strip.aircraftType?.trim() || ''
+  if (!t || t === 'UNKN' || t === '????' || t === 'ZZZZ') return ''
+  return t
+})
+const paperShowWtc = computed(
+  () =>
+    !isPaperEmptyFlightHolder.value &&
+    !!props.strip.wakeTurbulence &&
+    !!paperAtypText.value,
+)
+const paperAdepText = computed(() => {
+  if (paperCallsignOnly.value || isPaperEmptyFlightHolder.value) return ''
+  const a = props.strip.adep
+  if (!a || a === '????' || a === 'ZZZZ') return ''
+  return a
+})
+const paperAdesText = computed(() => {
+  if (paperCallsignOnly.value || isPaperEmptyFlightHolder.value) return ''
+  const a = props.strip.ades
+  if (!a || a === '????' || a === 'ZZZZ') return ''
+  return a
 })
 const isVehicle = computed(() => props.strip.stripType === 'vehicle')
 
@@ -7003,9 +7083,14 @@ function onGroundStateClick(action: string) {
     0 calc(2px * var(--strip-scale)) calc(3px * var(--strip-scale)) rgba(0, 0, 0, 0.2);
 }
 .flight-strip.paper-info-holder {
+  /* Body (--strip-body-h) + TB/side frames; do not clamp via .strip-note-layout */
   height: max-content;
+  min-height: 0;
+  max-height: none;
   flex-grow: 0;
   align-self: flex-start;
+  flex-direction: row;
+  align-items: stretch;
 }
 
 /*
@@ -8080,15 +8165,18 @@ function onGroundStateClick(action: string) {
 /* Paper FPS blank / info strips */
 .paper-info-body {
   position: relative;
-  flex: 1;
+  flex: 1 1 auto;
   min-width: 0;
   height: var(--strip-body-h);
   min-height: var(--strip-body-h);
   max-height: var(--strip-body-h);
   display: flex;
+  flex-direction: row;
   align-items: stretch;
+  justify-content: flex-start;
   background: #f7f4ee;
   overflow: hidden;
+  box-sizing: border-box;
 }
 
 .paper-info-empty {
@@ -8101,12 +8189,14 @@ function onGroundStateClick(action: string) {
 }
 
 .paper-info-full {
-  flex: 1;
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   justify-content: center;
+  align-self: stretch;
   min-width: 0;
   min-height: 0;
+  height: 100%;
   overflow: hidden;
   color: #fff;
   font-weight: 800;
@@ -8133,7 +8223,7 @@ function onGroundStateClick(action: string) {
   font-weight: 700;
   /* Start large; .fit-font shrinks to the panel (two-line strips) */
   font-size: calc(36px * var(--strip-scale));
-  line-height: 1.05;
+  line-height: 1;
   font-family: Arial, Helvetica, sans-serif;
   box-sizing: border-box;
 }
@@ -8147,7 +8237,7 @@ function onGroundStateClick(action: string) {
   align-items: flex-start;
   justify-content: center;
   font-size: calc(22px * var(--strip-scale));
-  line-height: 1.1;
+  line-height: 1.05;
 }
 
 .paper-info-bogsering .paper-info-panel {

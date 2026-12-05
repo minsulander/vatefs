@@ -58,19 +58,47 @@ const localArrivalText = computed(() => {
 })
 const ctot = computed(() => hhmm(props.strip.ctot))
 
-const adepParts = computed(() => airportDisplayParts(props.strip.adep))
-const adesParts = computed(() => airportDisplayParts(props.strip.ades))
+/** Framed blank templates — no filed data (no FRUL / ATYP / airports). */
+const isEmptyHolder = computed(() => {
+  const k = props.strip.paperInfoKind
+  return k === 'empty_frame' || k === 'empty_arr' || k === 'empty_dep'
+})
+
+/** No-FPL print / unmatched create / blank holders — no invented FRUL or ADEP/ADES. */
+const callsignOnly = computed(
+  () => isEmptyHolder.value || props.strip.hasMatchingFlight === false,
+)
+
+const adepParts = computed(() =>
+  callsignOnly.value
+    ? { prefix: '', visible: '' }
+    : airportDisplayParts(props.strip.adep),
+)
+const adesParts = computed(() =>
+  callsignOnly.value
+    ? { prefix: '', visible: '' }
+    : airportDisplayParts(props.strip.ades),
+)
 /** Box 9 route points — DEP/local only (ARR blank). */
 const points = computed((): [string, string] => {
-  if (props.strip.stripType === 'arrival') return ['', '']
+  if (callsignOnly.value || props.strip.stripType === 'arrival') return ['', '']
   return routeWords(props.strip.route, false)
 })
-const rfl = computed(() => compactRfl(props.strip.rfl))
+const rfl = computed(() => (callsignOnly.value ? '' : compactRfl(props.strip.rfl)))
 
-/** FRUL: I / V / Y / Z. */
+/** FRUL: I / V / Y / Z — omitted for bare callsign prints (no FPL). */
 const frulText = computed(() => {
+  if (callsignOnly.value) return ''
   const r = (props.strip.flightRules || '').trim().toUpperCase()
   return r === 'I' || r === 'V' || r === 'Y' || r === 'Z' ? r : ''
+})
+
+const atypText = computed(() => {
+  // Bare no-FPL print leaves ATYP empty; VFR create may still have a typed type
+  if (callsignOnly.value && !(props.strip.aircraftType || '').trim()) return ''
+  const t = props.strip.aircraftType?.trim() || ''
+  if (!t || t === 'UNKN' || t === '????' || t === 'ZZZZ') return ''
+  return props.strip.wakeTurbulence ? `${t}/${props.strip.wakeTurbulence}` : t
 })
 
 const isArrival = computed(() => props.strip.stripType === 'arrival')
@@ -139,7 +167,7 @@ function onClrGivenClick() {
       <div class="std-type">
         <span class="std-glyph std-glyph-right std-type-line">
           <span v-if="frulText" class="std-frul" title="Flight rules">{{ frulText }}</span>
-          <span>{{ strip.aircraftType }}<template v-if="strip.wakeTurbulence">/{{ strip.wakeTurbulence }}</template></span>
+          <span>{{ atypText }}</span>
         </span>
       </div>
       <div class="std-sq" title="ASSR">
