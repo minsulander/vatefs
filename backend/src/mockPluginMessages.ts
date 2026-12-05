@@ -631,6 +631,185 @@ export const mockPluginMessages: PluginMessage[] = [
     }),
     radarUpdate("COOESV1", ESSV_ELEV, ESSV_LAT + 0.008, ESSV_LON + 0.008),
 
+    // === ESSV (Visby) — paper T-strip board samples ===
+    // Pending clearance
+    fpUpdate("SAS82V", "ESSV", "ESSA", "AT76", {
+        flightRules: "I",
+        rfl: 19000,
+        depRwy: "03",
+        route: "TRS DCT NOSLI",
+        eobt: "0940",
+    }),
+    ctrUpdate("SAS82V", {
+        squawk: "4201",
+        groundstate: "NSTS",
+        clearance: false,
+        stand: "2",
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("SAS82V", ESSV_ELEV, ESSV_LAT + 0.006, ESSV_LON + 0.005, {
+        groundSpeed: 0,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Cleared, startup
+    fpUpdate("BRA471", "ESSV", "ESGG", "AT75", {
+        flightRules: "I",
+        rfl: 17000,
+        depRwy: "03",
+        route: "TRS DCT LABAN",
+        eobt: "0955",
+    }),
+    ctrUpdate("BRA471", {
+        squawk: "4202",
+        groundstate: "STUP",
+        clearance: true,
+        stand: "4",
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("BRA471", ESSV_ELEV, ESSV_LAT + 0.007, ESSV_LON + 0.004, {
+        groundSpeed: 0,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Taxi out
+    fpUpdate("NAX3SV", "ESSV", "ENGM", "B738", {
+        flightRules: "I",
+        rfl: 33000,
+        depRwy: "03",
+        route: "TRS N851 NOSLI",
+        eobt: "1005",
+    }),
+    ctrUpdate("NAX3SV", {
+        squawk: "4203",
+        groundstate: "TAXI",
+        clearance: true,
+        stand: "5",
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("NAX3SV", ESSV_ELEV + 20, ESSV_LAT + 0.004, ESSV_LON + 0.003, {
+        groundSpeed: 18,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Lineup / runway
+    fpUpdate("WZZ19V", "ESSV", "EPWA", "A320", {
+        flightRules: "I",
+        rfl: 35000,
+        depRwy: "03",
+        route: "TRS DCT DEMOP",
+        eobt: "1015",
+    }),
+    ctrUpdate("WZZ19V", {
+        squawk: "4204",
+        groundstate: "LINEUP",
+        clearance: true,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("WZZ19V", ESSV_ELEV + 10, 57.6544, 18.3402, {
+        groundSpeed: 5,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Airborne departure (just airborne)
+    fpUpdate("DTR45", "ESSV", "EKCH", "AT76", {
+        flightRules: "I",
+        rfl: 16000,
+        depRwy: "03",
+        route: "TRS DCT KOSEK",
+        eobt: "0920",
+        atd: "0928",
+    }),
+    ctrUpdate("DTR45", {
+        squawk: "4205",
+        groundstate: "DEPA",
+        clearance: true,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("DTR45", ESSV_ELEV + 2200, ESSV_LAT + 0.035, ESSV_LON + 0.02, {
+        groundSpeed: 180,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Inbound IFR (TMA)
+    fpUpdate("SAS83V", "ESSA", "ESSV", "AT76", {
+        flightRules: "I",
+        rfl: 15000,
+        arrRwy: "03",
+        eta: "1035",
+        sectorEntryMin: 12,
+    }),
+    ctrUpdate("SAS83V", {
+        squawk: "4210",
+        groundstate: "",
+        clearance: true,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("SAS83V", ESSV_ELEV + 4500, ESSV_LAT - 0.06, ESSV_LON - 0.04, {
+        groundSpeed: 220,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Short final / ARR
+    fpUpdate("BRA472", "ESGG", "ESSV", "AT75", {
+        flightRules: "I",
+        rfl: 5000,
+        arrRwy: "03",
+        eta: "1020",
+        sectorEntryMin: 3,
+    }),
+    ctrUpdate("BRA472", {
+        squawk: "4211",
+        groundstate: "ARR",
+        clearance: true,
+        stand: "1",
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("BRA472", ESSV_ELEV + 900, ESSV_LAT - 0.02, ESSV_LON - 0.015, {
+        groundSpeed: 140,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Taxi in
+    fpUpdate("RYR8SV", "EIDW", "ESSV", "B738", {
+        flightRules: "I",
+        rfl: 0,
+        arrRwy: "03",
+        eta: "1005",
+    }),
+    ctrUpdate("RYR8SV", {
+        squawk: "4212",
+        groundstate: "TXIN",
+        clearance: true,
+        stand: "6",
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("RYR8SV", ESSV_ELEV + 15, ESSV_LAT + 0.003, ESSV_LON + 0.002, {
+        groundSpeed: 12,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
+    // Local VFR circuit
+    fpUpdate("SEABC", "ESSV", "ESSV", "C172", {
+        flightRules: "V",
+        rfl: 2000,
+        depRwy: "03",
+        arrRwy: "03",
+        route: "DCT",
+        eobt: "1030",
+    }),
+    ctrUpdate("SEABC", {
+        squawk: "7000",
+        groundstate: "NSTS",
+        clearance: false,
+        stand: "GA1",
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+    radarUpdate("SEABC", ESSV_ELEV, ESSV_LAT + 0.005, ESSV_LON - 0.004, {
+        groundSpeed: 0,
+        controller: MOCK_MYSELF_CALLSIGN,
+    }),
+
     // ESNU + SOPLI → C NO (exempt TMA exit)
     fpUpdate("COOENU1", "ESNU", "ESSA", "E190", {
         flightRules: "I",
@@ -871,6 +1050,9 @@ export interface BackendStateUpdate {
 
 export const mockBackendStateUpdates: BackendStateUpdate[] = [
     { callsign: "BRA841", airborne: true },
+    { callsign: "DTR45", airborne: true },
+    { callsign: "SAS83V", airborne: true },
+    { callsign: "BRA472", airborne: true },
     // Departure TSAT samples
     { callsign: "SAS462", tsat: "1240" },
     { callsign: "AFR1234", tsat: "1315" },
@@ -908,6 +1090,10 @@ function mockRwyConfigForAirports(
     out.ESPA = {
         "14": { arr: true, dep: true },
         "32": { arr: false, dep: false },
+    }
+    out.ESSV = {
+        "03": { arr: true, dep: true },
+        "21": { arr: false, dep: false },
     }
     return out
 }
