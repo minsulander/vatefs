@@ -960,7 +960,19 @@ onMounted(() => {
   overflow: visible;
   position: relative;
   z-index: 1;
+}
+/* Main stack fills leftover section height (stick-bottom spacer lives here) */
+.efs-bay--paper :deep(.top-strips-container) {
   flex: 1 1 auto;
+  min-height: 0;
+}
+/*
+ * Pin tray must stay content-sized — flex:1 made pin↔RWY / pin↔main gaps
+ * grow with section height (non-constant; e.g. SEABC pinned above RWY).
+ */
+.efs-bay--paper :deep(.bottom-strips-container) {
+  flex: 0 0 auto;
+  flex-shrink: 0;
   min-height: 0;
 }
 .efs-bay--paper :deep(.top-strips-container .flight-strip.look-paper),
