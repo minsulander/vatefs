@@ -3,6 +3,8 @@
 export type StripType = 'departure' | 'arrival' | 'local' | 'vfr' | 'cross' | 'note' | 'vehicle'
 export type FlightRules = 'I' | 'V' | 'Y' | 'Z' // IFR, VFR, IFR->VFR, VFR->IFR
 export type WakeCategory = 'L' | 'M' | 'H' | 'J' // Light, Medium, Heavy, Super
+/** FSS Release Non-Event mark on SAAB strips (left of HP) */
+export type FssReneMark = 'P' | 'RENE' | 'NO_R'
 /**
  * Paper board strip family for AD vs TMA (T+P) physical strips.
  * - unified: one strip when covering includes AD and T (top-down)
@@ -149,6 +151,16 @@ export interface FlightStrip {
      * First click clears it; next click opens normal entry.
      */
     hpScratchCleared?: boolean
+    /**
+     * VATCAN Bookings: pilot CID is on the configured event list.
+     * SAAB strips show "EVT" left of HP (no frame).
+     */
+    vatcanEvt?: boolean
+    /**
+     * FSS Release Non-Event status for this callsign (SAAB only, left of HP).
+     * P = Pending, RENE = Yes, NO_R = other / not released.
+     */
+    fssRene?: FssReneMark
     /** @deprecated VCH HS field removed from strip UI */
     hs?: string
     /**
@@ -578,6 +590,16 @@ export interface UiSettings {
      * Default: full.
      */
     standMenuLayout: StandMenuLayout
+    /**
+     * VATCAN Bookings event code. Empty = EVT marks off.
+     * Polls https://bookings.vatcan.ca/api/event/{code}; match by pilot CID.
+     */
+    vatcanEventCode: string
+    /**
+     * Poll FSS Release Non-Event slots
+     * (https://slot-management-server.onrender.com/api/slots). Match by callsign.
+     */
+    fssReneEnabled: boolean
 }
 
 /** SAAB and paper strips keep separate ink for the same flight. */
@@ -623,6 +645,8 @@ export const DEFAULT_UI_SETTINGS: UiSettings = {
     autoFitStripSizeGrowBack: true,
     handoverAssistantAutoAssume: true,
     standMenuLayout: 'full',
+    vatcanEventCode: '',
+    fssReneEnabled: false,
 }
 
 export interface AirportAtisInfo {

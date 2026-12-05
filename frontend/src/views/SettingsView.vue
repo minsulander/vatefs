@@ -451,6 +451,50 @@
                 </span>
             </div>
 
+            <h2 class="settings-section-title">Events</h2>
+
+            <div class="d-flex align-center ga-2 mb-1" style="max-width: 28rem">
+                <v-text-field
+                    v-model="vatcanDraft"
+                    label="VATCAN event code"
+                    density="compact"
+                    variant="outlined"
+                    hide-details="auto"
+                    class="flex-grow-1"
+                    @focus="vatcanFocused = true"
+                    @blur="onVatcanBlur"
+                    @keydown.enter.prevent="saveVatcanCode"
+                />
+                <v-btn
+                    size="small"
+                    variant="tonal"
+                    class="text-none"
+                    @mousedown.prevent
+                    @click="saveVatcanCode"
+                >
+                    Save
+                </v-btn>
+            </div>
+            <p class="text-caption text-grey mb-4" style="max-width: 36rem">
+                Empty disables EVT. When set, SAAB strips show <strong>EVT</strong> left of HP for
+                pilots whose CID is on the VATCAN Bookings event list
+                (<code>bookings.vatcan.ca</code>).
+            </p>
+
+            <v-switch
+                color="white"
+                base-color="grey-darken-1"
+                hide-details
+                label="FSS RENE marks"
+                :model-value="efs.fssReneEnabled"
+                @update:model-value="onFssReneEnabled"
+            />
+            <p class="text-caption text-grey ml-13 mb-4" style="margin-top: -15px; max-width: 36rem">
+                Poll Fly and See Santa release slots. SAAB strips show yellow <strong>P</strong>
+                (Pending), green <strong>RENE</strong> (Yes), or red <strong>NO R</strong> left of HP
+                (matched by callsign).
+            </p>
+
             <h2 class="settings-section-title">CDM</h2>
 
             <v-switch
@@ -561,10 +605,21 @@ const hoppieVisible = ref(false)
 const hoppieFocused = ref(false)
 const hoppieError = ref("")
 
+const vatcanDraft = ref("")
+const vatcanFocused = ref(false)
+
 watch(
     () => efs.hoppieLogonCode,
     (code) => {
         if (!hoppieFocused.value) hoppieDraft.value = code
+    },
+    { immediate: true },
+)
+
+watch(
+    () => efs.vatcanEventCode,
+    (code) => {
+        if (!vatcanFocused.value) vatcanDraft.value = code
     },
     { immediate: true },
 )
@@ -594,6 +649,23 @@ function saveHoppieCode() {
 function onHoppieBlur() {
     hoppieFocused.value = false
     saveHoppieCode()
+}
+
+function saveVatcanCode() {
+    const trimmed = vatcanDraft.value.trim()
+    vatcanDraft.value = trimmed
+    if (trimmed === efs.vatcanEventCode) return
+    efs.updateUserSettings({ vatcanEventCode: trimmed })
+}
+
+function onVatcanBlur() {
+    vatcanFocused.value = false
+    saveVatcanCode()
+}
+
+function onFssReneEnabled(value: boolean | null) {
+    if (typeof value !== "boolean") return
+    efs.updateUserSettings({ fssReneEnabled: value })
 }
 
 /** Prefer backend-reported LAN URL; fall back to this page's origin. */

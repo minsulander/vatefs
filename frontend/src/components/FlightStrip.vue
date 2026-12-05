@@ -1439,6 +1439,18 @@
             @contextmenu.prevent.stop="onCooContextMenu"
           >{{ showEstCoordC ? 'C' : strip.coo ? '✓' : 'C' }}</div>
           <div
+            v-if="!isCompactBay && showSaabEventMarks"
+            class="cell-event-marks"
+            aria-hidden="false"
+          >
+            <span v-if="strip.vatcanEvt" class="event-mark event-mark-evt">EVT</span>
+            <span
+              v-if="fssReneLabel"
+              class="event-mark"
+              :class="fssReneClass"
+            >{{ fssReneLabel }}</span>
+          </div>
+          <div
             v-if="!isCompactBay"
             class="cell cell-hp"
             :class="{
@@ -4569,6 +4581,28 @@ const hpCellTitle = computed(() => {
     return 'Holding point (type in cell / preferences)'
   }
   return 'Holding point (scratchpad /)'
+})
+
+/** SAAB-only VATCAN EVT + FSS RENE marks left of HP (no frame). */
+const showSaabEventMarks = computed(
+  () =>
+    !paperLook.value &&
+    !stdLook.value &&
+    !!(props.strip.vatcanEvt || props.strip.fssRene),
+)
+const fssReneLabel = computed(() => {
+  const m = props.strip.fssRene
+  if (m === 'P') return 'P'
+  if (m === 'RENE') return 'RENE'
+  if (m === 'NO_R') return 'NO R'
+  return ''
+})
+const fssReneClass = computed(() => {
+  const m = props.strip.fssRene
+  if (m === 'P') return 'event-mark-p'
+  if (m === 'RENE') return 'event-mark-rene'
+  if (m === 'NO_R') return 'event-mark-nor'
+  return ''
 })
 
 function startHpCellEdit() {
@@ -9534,21 +9568,21 @@ button.tobt-setby-pm:hover {
    */
   grid-template-columns: 0.72fr 0.92fr 0.68fr 0.72fr 0.87fr var(--hp-col) var(--rwy-col);
   grid-template-areas:
-    'cs  cs  xfl coo .   hp  rwy'
+    'cs  cs  xfl coo evt hp  rwy'
     'std cto cfl ahd sid sid sid';
 }
 .strip-grid-arr .strip-main {
   grid-template-columns: 0.92fr 0.72fr 0.68fr 0.72fr 0.87fr var(--hp-col) var(--rwy-col);
   /* rnp = plain text under RWY box (no framed cell) */
   grid-template-areas:
-    'cs  cs  .   .   .   hp  rwy'
+    'cs  cs  .   .   evt hp  rwy'
     'cto std cfl ahd .   .   rnp';
 }
 /* OTHER+RTC (rtc-layout): STD|triangle; SID|AHD; PEL = xfl (pink C when pending) */
 .flight-strip.rtc-layout .strip-grid-arr .strip-main {
   grid-template-columns: 0.72fr 0.92fr 0.68fr 0.72fr 0.87fr var(--hp-col) var(--rwy-col);
   grid-template-areas:
-    'cs  cs  xfl .   .   hp  rwy'
+    'cs  cs  xfl .   evt hp  rwy'
     'std cto cfl sid sid sid ahd';
 }
 .flight-strip.rtc-layout .exp-bottom-main-arr {
@@ -9569,7 +9603,7 @@ button.tobt-setby-pm:hover {
    */
   grid-template-columns: 0.72fr 0.92fr 0.68fr 0.36fr 1.23fr var(--hp-col) var(--rwy-col);
   grid-template-areas:
-    'cs  cs  xfl coo .   hp  rwy'
+    'cs  cs  xfl coo evt hp  rwy'
     'std cto cfl sid sid sid ahd';
 }
 
@@ -9842,6 +9876,40 @@ button.tobt-setby-pm:hover {
   color: #dc7cae;
   font-size: var(--fs-data);
   font-weight: 800;
+}
+/* VATCAN EVT + FSS RENE — plain text left of HP (no cell frame) */
+.cell-event-marks {
+  grid-area: evt;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.12em;
+  min-width: 0;
+  padding: 0 1px;
+  font-size: calc(9px * var(--strip-scale));
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  border: none !important;
+  outline: none !important;
+}
+.cell-event-marks::after {
+  content: none !important;
+  border: none !important;
+}
+.event-mark-evt,
+.event-mark-rene {
+  /* Same green as CFTO / CTL △ fill */
+  color: #008001;
+}
+.event-mark-p {
+  color: #c9a000;
+}
+.event-mark-nor {
+  color: #c62828;
 }
 .cell-hp {
   grid-area: hp;

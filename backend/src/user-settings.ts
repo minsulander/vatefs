@@ -115,6 +115,10 @@ export interface UserSettings {
     handoverAssistantAutoAssume?: boolean
     /** ESSA stand menu: full apron columns vs compact list */
     standMenuLayout?: StandMenuLayout
+    /** VATCAN Bookings event code (empty = off) */
+    vatcanEventCode?: string
+    /** Poll FSS RENE slots API */
+    fssReneEnabled?: boolean
 }
 
 let settingsPath: string | undefined
@@ -259,6 +263,14 @@ export function resolveUiSettings(saved: UserSettings): UiSettings {
         standMenuLayout: isStandMenuLayout(saved.standMenuLayout)
             ? saved.standMenuLayout
             : DEFAULT_UI_SETTINGS.standMenuLayout,
+        vatcanEventCode:
+            typeof saved.vatcanEventCode === "string"
+                ? saved.vatcanEventCode.trim()
+                : DEFAULT_UI_SETTINGS.vatcanEventCode,
+        fssReneEnabled:
+            typeof saved.fssReneEnabled === "boolean"
+                ? saved.fssReneEnabled
+                : DEFAULT_UI_SETTINGS.fssReneEnabled,
     }
 }
 

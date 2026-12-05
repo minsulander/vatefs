@@ -12,6 +12,7 @@
  *     messages?: PluginMessage[]
  *     backendStateUpdates?: BackendStateUpdate[]
  *     myselfUpdate?: MyselfUpdateMessage   // optional override
+ *     pilotCids?: Record<string, number | string>  // mock VATCAN EVT CIDs
  *   }
  */
 
@@ -63,6 +64,8 @@ export interface MockTrafficFile {
     messages: PluginMessage[]
     backendStateUpdates: BackendStateUpdate[]
     myselfUpdate?: MyselfUpdateMessage
+    /** callsign → CID (mock-only VATCAN EVT correlation) */
+    pilotCids?: Map<string, number>
 }
 
 function isPluginMessage(value: unknown): value is PluginMessage {
@@ -100,6 +103,7 @@ export function readMockTrafficFile(filePath: string): MockTrafficFile {
         pluginMessages?: unknown
         backendStateUpdates?: unknown
         myselfUpdate?: unknown
+        pilotCids?: unknown
     }
     const list = obj.messages ?? obj.pluginMessages
     const messages = Array.isArray(list) ? list.filter(isPluginMessage) : []
@@ -115,7 +119,21 @@ export function readMockTrafficFile(filePath: string): MockTrafficFile {
             ? (obj.myselfUpdate as MyselfUpdateMessage)
             : undefined
 
-    return { messages, backendStateUpdates: updates, myselfUpdate }
+    const pilotCids = new Map<string, number>()
+    if (obj.pilotCids && typeof obj.pilotCids === "object" && !Array.isArray(obj.pilotCids)) {
+        for (const [cs, cid] of Object.entries(obj.pilotCids as Record<string, unknown>)) {
+            const key = cs.trim().toUpperCase()
+            const n = typeof cid === "number" ? cid : Number(cid)
+            if (key && Number.isFinite(n) && n > 0) pilotCids.set(key, n)
+        }
+    }
+
+    return {
+        messages,
+        backendStateUpdates: updates,
+        myselfUpdate,
+        pilotCids: pilotCids.size > 0 ? pilotCids : undefined,
+    }
 }
 
 /** Resolve `--mock-file` or `VATEFS_MOCK_FILE` (CLI wins). */

@@ -12,6 +12,7 @@ export type {
     StripType,
     FlightRules,
     WakeCategory,
+    FssReneMark,
     PaperStripFamily,
     FlightStrip,
     Section,

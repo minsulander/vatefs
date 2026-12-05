@@ -1,4 +1,4 @@
-import type { FlightStrip, StripType, WakeCategory, FlightRules, Section, PendingPrintFlightInfo, StripPrintMode, PaperStripFamily } from "@vatefs/common"
+import type { FlightStrip, StripType, WakeCategory, FlightRules, Section, PendingPrintFlightInfo, StripPrintMode, PaperStripFamily, FssReneMark } from "@vatefs/common"
 import {
     lookupVatsimPilot,
     normalizeVatsimDeptime,
@@ -1012,6 +1012,12 @@ class FlightStore {
     /** Paper strip print mode (auto default). Gates when look is paper or std. */
     private getStripPrintMode: () => StripPrintMode = () => 'auto'
 
+    /** VATCAN EVT mark (CID-verified callsign set from event-marks service). */
+    private getVatcanEvt: (callsign: string) => boolean = () => false
+
+    /** FSS RENE mark by callsign from event-marks service. */
+    private getFssRene: (callsign: string) => FssReneMark | undefined = () => undefined
+
     /** Callsigns explicitly printed (or auto-printed); required before strip create in manual mode.
      * Keys are family-aware (`CALLSIGN`, `CALLSIGN#ad`, `CALLSIGN#tma`). */
     private printedCallsigns: Set<string> = new Set()
@@ -1172,6 +1178,14 @@ class FlightStore {
 
     setStripPrintModeGetter(getter: () => StripPrintMode): void {
         this.getStripPrintMode = getter
+    }
+
+    setVatcanEvtGetter(getter: (callsign: string) => boolean): void {
+        this.getVatcanEvt = getter
+    }
+
+    setFssReneGetter(getter: (callsign: string) => FssReneMark | undefined): void {
+        this.getFssRene = getter
     }
 
     setAutoParkCommandHandler(handler: (callsign: string) => void): void {
@@ -6841,6 +6855,8 @@ class FlightStore {
             remarks: flight.remarks || undefined,
             hp: flight.hp || undefined,
             hpScratchCleared: flight.hpScratchCleared || undefined,
+            vatcanEvt: this.getVatcanEvt(flight.callsign) || undefined,
+            fssRene: this.getFssRene(flight.callsign) || undefined,
             vchRequest: flight.vchRequest || undefined,
             coo: flight.coo || undefined,
             exitCoordPending: flight.exitCoordPending || undefined,

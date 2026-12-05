@@ -912,6 +912,10 @@ export const useEfsStore = defineStore("efs", () => {
     const handoverAssistantAutoAssume = ref(DEFAULT_UI_SETTINGS.handoverAssistantAutoAssume)
     /** ESSA stand menu: full apron columns vs compact highlighted list */
     const standMenuLayout = ref<StandMenuLayout>(DEFAULT_UI_SETTINGS.standMenuLayout)
+    /** VATCAN Bookings event code (empty = EVT off) */
+    const vatcanEventCode = ref(DEFAULT_UI_SETTINGS.vatcanEventCode)
+    /** Poll FSS RENE slots API */
+    const fssReneEnabled = ref(DEFAULT_UI_SETTINGS.fssReneEnabled)
     /** Airports with GRP stand menu available (from layout message). */
     const standMenuAirports = ref<string[]>([])
     /** Handover Assistant dialog open */
@@ -1046,6 +1050,14 @@ export const useEfsStore = defineStore("efs", () => {
         standMenuLayout.value = isStandMenuLayout(settings.standMenuLayout)
             ? settings.standMenuLayout
             : DEFAULT_UI_SETTINGS.standMenuLayout
+        vatcanEventCode.value =
+            typeof settings.vatcanEventCode === 'string'
+                ? settings.vatcanEventCode
+                : DEFAULT_UI_SETTINGS.vatcanEventCode
+        fssReneEnabled.value =
+            typeof settings.fssReneEnabled === 'boolean'
+                ? settings.fssReneEnabled
+                : DEFAULT_UI_SETTINGS.fssReneEnabled
         if (typeof fileCodePresent === 'boolean') hoppieFileCodePresent.value = fileCodePresent
         if (typeof available === 'boolean') autoParkAvailable.value = available
         userSettingsLoaded.value = true
@@ -1085,6 +1097,12 @@ export const useEfsStore = defineStore("efs", () => {
         }
         if (isStandMenuLayout(partial.standMenuLayout)) {
             standMenuLayout.value = partial.standMenuLayout
+        }
+        if (typeof partial.vatcanEventCode === 'string') {
+            vatcanEventCode.value = partial.vatcanEventCode.trim()
+        }
+        if (typeof partial.fssReneEnabled === 'boolean') {
+            fssReneEnabled.value = partial.fssReneEnabled
         }
         if (
             partial.scribbleSyncRealm === 'auto' ||
@@ -4480,6 +4498,8 @@ export const useEfsStore = defineStore("efs", () => {
         handoverAssistantPreferredFreq,
         handoverAssistantAutoAssume,
         standMenuLayout,
+        vatcanEventCode,
+        fssReneEnabled,
         standMenuAirports,
         hasStandMenuAirport,
         openHandoverAssistant,

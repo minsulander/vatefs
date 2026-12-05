@@ -374,6 +374,7 @@ import type { AupR16Status } from "./aup/types.js"
 import type { DclStatus } from "./hoppie-service.js"
 import { ViffService } from "./viff-service.js"
 import type { ViffPollResult } from "./viff-service.js"
+import { EventMarksService } from "./event-marks-service.js"
 import {
     detectCdmPluginVersion,
     cdmPluginVersionAtLeast,
@@ -868,6 +869,9 @@ flightStore.setHandoverAssistantAutoAssumeGetter(
 )
 flightStore.setStripPrintModeGetter(() => currentUiSettings.stripPrintMode)
 flightStore.setCdmScratchTokenProvider((flight) => cdmTokenForFlightScratch(flight))
+
+/** Created after wsClients — see init below loadMockData. */
+let eventMarksService: EventMarksService
 
 function isAutoParkAvailable(): boolean {
     return staticConfig.myAirports.some((a) => hasStandData(a))
@@ -1627,6 +1631,47 @@ store.loadMockData(
 
 /** Must be declared before any startup path that may broadcast (realm / sync init). */
 const wsClients = new Set<WebSocket>()
+
+eventMarksService = new EventMarksService({
+    onChange: () => {
+        let n = 0
+        for (const strip of store.getAllStrips()) {
+            if (
+                strip.stripType === "note" ||
+                strip.stripType === "vehicle" ||
+                strip.id.startsWith("note:") ||
+                strip.id.startsWith("NOTE:")
+            ) {
+                continue
+            }
+            const wantEvt = eventMarksService.getVatcanEvt(strip.callsign)
+            const wantRene = eventMarksService.getFssRene(strip.callsign)
+            const curEvt = !!strip.vatcanEvt
+            const curRene = strip.fssRene
+            if (curEvt === wantEvt && curRene === wantRene) continue
+            const updated = flightStore.regenerateStrip(strip.id)
+            if (updated) {
+                updateAndBroadcastStrip(updated)
+                n++
+            }
+        }
+        if (n > 0) {
+            console.log(`[EVENT-MARKS] Updated marks on ${n} strip(s)`)
+        }
+    },
+})
+flightStore.setVatcanEvtGetter((cs) => eventMarksService.getVatcanEvt(cs))
+flightStore.setFssReneGetter((cs) => eventMarksService.getFssRene(cs))
+if (cliArgs.mock && loadedMockTraffic?.pilotCids?.size) {
+    eventMarksService.setMockCidByCallsign(loadedMockTraffic.pilotCids)
+    console.log(
+        `[EVENT-MARKS] Mock pilot CIDs loaded: ${loadedMockTraffic.pilotCids.size} callsign(s)`,
+    )
+}
+eventMarksService.configure({
+    vatcanEventCode: currentUiSettings.vatcanEventCode,
+    fssReneEnabled: currentUiSettings.fssReneEnabled,
+})
 
 // Helper to send a message to a WebSocket client
 function sendMessage(socket: WebSocket, message: ServerMessage) {
@@ -8462,6 +8507,14 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                     refreshHoppieConfigFeedState()
                 }
             }
+            if (typeof incoming.vatcanEventCode === "string") {
+                currentUiSettings.vatcanEventCode = incoming.vatcanEventCode.trim()
+                update.vatcanEventCode = currentUiSettings.vatcanEventCode
+            }
+            if (typeof incoming.fssReneEnabled === "boolean") {
+                currentUiSettings.fssReneEnabled = incoming.fssReneEnabled
+                update.fssReneEnabled = incoming.fssReneEnabled
+            }
             if (isAutoFitStripSizeMode(incoming.autoFitStripSizeMode)) {
                 currentUiSettings.autoFitStripSizeMode = incoming.autoFitStripSizeMode
                 update.autoFitStripSizeMode = incoming.autoFitStripSizeMode
@@ -8532,6 +8585,15 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                 } else if (update.stripPrintMode === "manual") {
                     lastPendingPrintFp = ""
                     broadcastPendingPrintList()
+                }
+                if (
+                    typeof update.vatcanEventCode === "string" ||
+                    typeof update.fssReneEnabled === "boolean"
+                ) {
+                    eventMarksService.configure({
+                        vatcanEventCode: currentUiSettings.vatcanEventCode,
+                        fssReneEnabled: currentUiSettings.fssReneEnabled,
+                    })
                 }
             }
             break
