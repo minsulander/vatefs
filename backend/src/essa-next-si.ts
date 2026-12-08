@@ -509,19 +509,16 @@ function isSiOnline(si: string): boolean {
 /**
  * Display ideal SI/freq when covering controller monitors ideal freq on AFV (XC),
  * or when settings force ideal frequency — same rules as APP/DEP.
- * CTR/ACC coverers never use AFV XC → ideal APP/DEP (top-down ACC is not cross-coupled).
  */
 function applyIdealXcDisplay(
     idealSi: string,
     transfer: { callsign: string; frequency: number; si: string },
-    options?: { forceIdealFrequency?: boolean; allowAfvXc?: boolean }
+    options?: { forceIdealFrequency?: boolean }
 ): { displaySi: string; displayFrequency: number; xc: boolean } {
     const idealFreq = getEsePositionBySi(idealSi)?.frequency
     const coveringIsIdeal = transfer.si.toUpperCase() === idealSi.toUpperCase()
     const forceIdeal = options?.forceIdealFrequency ?? forceIdealAppDepFrequency
-    const allowAfvXc = options?.allowAfvXc !== false
     const afvXc =
-        allowAfvXc &&
         !coveringIsIdeal &&
         idealFreq != null &&
         controllerMonitorsFrequency(transfer.callsign, idealFreq)
@@ -1212,14 +1209,11 @@ export function getForceIdealAppDepFrequency(): boolean {
     return forceIdealAppDepFrequency
 }
 
-const APP_DEP_OWNER_SIS = new Set(["DW", "DE", "W", "E", "A", "AW"])
-
 /**
  * Walk ESE OWNER chain for ideal sector; prefer first online ESSA APP/DEP,
  * then fall through to later owners (e.g. CTR S9/AA) when APP/DEP are offline.
  * Display ideal SI/freq when covering controller monitors ideal freq on AFV (XC),
  * or when settings force ideal frequency.
- * CTR/ACC coverers never AFV-XC to ideal APP/DEP (use force-ideal setting instead).
  */
 export function resolveAppDepTransfer(
     idealSector: AppDepSector,
@@ -1258,12 +1252,7 @@ export function resolveAppDepTransfer(
     }
     if (!transfer) return undefined
 
-    // APP/DEP covering another APP/DEP may AFV-XC to ideal; CTR/ACC top-down may not
-    const coveringIsAppDep = APP_DEP_OWNER_SIS.has(transfer.si.toUpperCase())
-    const xc = applyIdealXcDisplay(idealSi, transfer, {
-        ...options,
-        allowAfvXc: coveringIsAppDep,
-    })
+    const xc = applyIdealXcDisplay(idealSi, transfer, options)
     return {
         transferCallsign: transfer.callsign,
         transferSi: transfer.si,
@@ -1273,6 +1262,8 @@ export function resolveAppDepTransfer(
         xc: xc.xc,
     }
 }
+
+const APP_DEP_OWNER_SIS = new Set(["DW", "DE", "W", "E", "A", "AW"])
 
 /** D-trans strip segment ids (catalog + drop targets). */
 export type DtransTargetId =

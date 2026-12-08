@@ -426,66 +426,16 @@ check("APP offline + CTR online without XC → display CTR freq (not ideal DEP)"
     assert.equal(mapHit!.xc, false)
 })
 
-check("APP offline + CTR online with AFV listing DEP freq → still CTR primary (no XC)", () => {
+check("APP offline + CTR online with AFV XC → display ideal DEP freq", () => {
     __setAfvFrequenciesForTest({
         ESAA_CTR: ["118.405", "124.105"],
     })
     const hit = resolveAppDepTransfer("DEP-W")
-    assert.ok(hit)
-    assert.equal(hit!.transferCallsign, "ESAA_CTR")
-    assert.equal(hit!.displaySi, "AA")
-    assert.equal(hit!.displayFrequency, 118.405)
-    assert.equal(hit!.xc, false)
-})
-
-check("APP offline + CTR + forceIdeal → display ideal DEP freq", () => {
-    __setAfvFrequenciesForTest({
-        ESAA_CTR: ["118.405", "124.105"],
-    })
-    const hit = resolveAppDepTransfer("DEP-W", { forceIdealFrequency: true })
     assert.ok(hit)
     assert.equal(hit!.transferCallsign, "ESAA_CTR")
     assert.equal(hit!.displaySi, "DW")
     assert.equal(hit!.displayFrequency, 124.105)
     assert.equal(hit!.xc, true)
-})
-
-check("ESOS_1_CTR (S1) top-down with AFV DEP freq → CTR primary 118.405", () => {
-    __setAppDepOwnerChainsForTest({
-        DW: ["DW", "W", "E", "S9", "S1", "AA"],
-        W: ["W", "E", "S9", "S1", "AA"],
-        E: ["E", "S9", "S1", "AA"],
-    })
-    __setEsePositionForTest({
-        callsign: "ESSA_W_DEP",
-        frequency: 124.105,
-        si: "DW",
-        airport: "ESSA",
-        role: "DEP",
-    })
-    __setEsePositionForTest({
-        callsign: "ESOS_1_CTR",
-        frequency: 118.405,
-        si: "S1",
-        airport: "ESAA",
-        role: "CTR",
-    })
-    staticConfig.onlineControllers = new Map([
-        [
-            "ESOS_1_CTR",
-            { role: "CTR", frequency: 118.405, callsign: "ESOS_1_CTR", positionId: "S1" },
-        ],
-    ])
-    __setAfvFrequenciesForTest({
-        ESOS_1_CTR: ["118.405", "124.105"],
-    })
-    const hit = resolveAppDepTransfer("DEP-W")
-    assert.ok(hit)
-    assert.equal(hit!.transferCallsign, "ESOS_1_CTR")
-    assert.equal(hit!.transferSi, "S1")
-    assert.equal(hit!.displaySi, "S1")
-    assert.equal(hit!.displayFrequency, 118.405)
-    assert.equal(hit!.xc, false)
 })
 
 check("APP online prefers APP over CTR further in OWNER chain", () => {
