@@ -608,19 +608,23 @@ function clickThroughToStrip(clientX: number, clientY: number) {
   const svg = drawEl.value
   if (!svg) return
   svg.style.pointerEvents = 'none'
-  const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null
-  window.setTimeout(() => svg.style.removeProperty('pointer-events'), 450)
-  if (!el) return
-  const target = closestClickTarget(el, ZOOM_INTERACTIVE_CLICK_SELECTOR)
-  if (!target) return
-  // Notes / blank paper holders: body is ink, not databox click-through
-  if (
-    isNote.value ||
-    target.closest('.note-content, .note-display, .paper-info-body')
-  ) {
-    return
+  try {
+    const el = document.elementFromPoint(clientX, clientY) as HTMLElement | null
+    if (!el) return
+    const target = closestClickTarget(el, ZOOM_INTERACTIVE_CLICK_SELECTOR)
+    if (!target) return
+    // Notes / blank paper holders: body is ink, not databox click-through
+    if (
+      isNote.value ||
+      target.closest('.note-content, .note-display, .paper-info-body')
+    ) {
+      return
+    }
+    dispatchSyntheticClick(target, clientX, clientY)
+  } finally {
+    // Restore immediately — a delayed window lets iOS compatibility-click hit collapse
+    svg.style.removeProperty('pointer-events')
   }
-  dispatchSyntheticClick(target, clientX, clientY)
 }
 
 /** Tiny plus so a single tap renders as a visible scribble “plupp”. */
@@ -967,6 +971,7 @@ function onDrawPointerUp(event: PointerEvent) {
     resetDrawPointerState()
     if (onInteractive) {
       // Action key / expander / databox / clickzone / zoom key
+      event.preventDefault()
       clickThroughToStrip(x, y)
       return
     }

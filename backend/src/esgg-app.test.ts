@@ -144,4 +144,21 @@ check("resolve online APP by side (A = east)", () => {
     assert.equal(formatEsggAppSi("ESGG_A_APP", "E"), "A")
 })
 
+check("mentor X loses to specific E/A (ES alpha SI priority)", () => {
+    // Examiner X logged first in list; trainee E must still win for east SID
+    const online = [
+        { callsign: "ESGG_X_APP", frequency: 124.68, role: "APP" as const },
+        { callsign: "ESGG_E_APP", frequency: 124.68, role: "APP" as const },
+    ]
+    const east = resolveEsggDepApp("03", "DETNA3M", online)
+    assert.equal(east?.callsign, "ESGG_E_APP")
+    assert.equal(east?.side, "E")
+
+    const onlyMentor = [
+        { callsign: "ESGG_X_APP", frequency: 124.68, role: "APP" as const },
+    ]
+    const mentorOnly = resolveEsggDepApp("03", "DETNA3M", onlyMentor)
+    assert.equal(mentorOnly?.callsign, "ESGG_X_APP")
+})
+
 console.log(`\n${passed} passed`)

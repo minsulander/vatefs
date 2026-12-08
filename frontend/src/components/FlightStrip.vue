@@ -741,9 +741,28 @@
           <div class="pg-time pg-mid-rule pg-vline">
             <div
               class="pg-time-eobt"
-              :class="{ ghost: !paperPrimaryTime }"
-              :title="isArrLayout ? 'ETA' : 'EOBT'"
-            >{{ paperPrimaryTime }}</div>
+              :class="{
+                ghost: !paperPrimaryTime,
+                'eta-empty': isArrLayout && rtcSimApplicable && !paperPrimaryTime,
+              }"
+              :title="paperEtaTitle"
+              @click.stop="isArrLayout && rtcSimApplicable ? onEtaClick() : undefined"
+            >
+              <template v-if="isArrLayout && rtcSimApplicable && etaEditing">
+                <input
+                  ref="etaEditInput"
+                  v-model="etaEditText"
+                  class="assr-edit-input eta-edit-input"
+                  maxlength="4"
+                  inputmode="numeric"
+                  @blur="onEtaEditBlur"
+                  @keydown.enter="onEtaEditBlur"
+                  @keydown.escape="onEtaEditCancel"
+                  @click.stop
+                />
+              </template>
+              <template v-else>{{ paperPrimaryTime }}</template>
+            </div>
             <div
               v-if="!isArrLayout"
               class="pg-time-bot"
@@ -1266,6 +1285,7 @@
                 'time-changed': tobtChanged,
                 'time-dim': primaryTimeKind === 'tobt' && isEssaDep,
                 'time-tsac-stale': primaryTsacStale,
+                'eta-empty': primaryTimeKind === 'eta' && rtcSimApplicable && !primaryTimeValue,
               },
               primaryTimeKind === 'tsat' ? tsatColorClass : undefined,
             ]"
@@ -1274,7 +1294,20 @@
           >
             <!-- REA is indicated only by the REA chip in the top expander — never in the TB field -->
             <span v-if="primaryTimeLabel" class="strip-time-lbl">{{ primaryTimeLabel }}</span>
-            <span class="strip-time-val">{{ primaryTimeValue || '----' }}</span>
+            <template v-if="primaryTimeKind === 'eta' && rtcSimApplicable && etaEditing">
+              <input
+                ref="etaEditInput"
+                v-model="etaEditText"
+                class="assr-edit-input eta-edit-input"
+                maxlength="4"
+                inputmode="numeric"
+                @blur="onEtaEditBlur"
+                @keydown.enter="onEtaEditBlur"
+                @keydown.escape="onEtaEditCancel"
+                @click.stop
+              />
+            </template>
+            <span v-else class="strip-time-val">{{ primaryTimeValue || '----' }}</span>
           </div>
 
           <template v-if="!isCompactBay">
@@ -2469,8 +2502,9 @@ function pointerAsTouch(e: PointerEvent): Touch {
 function finishPaperBayDrop() {
   const stripId = props.strip.id
   const result = touchDrag.endDrag()
-  // Drag from box 1 / C/S would otherwise fire a ghost click → zoom
+  // Drag from box 1 / C/S would otherwise fire a ghost click/touch → zoom
   suppressNextClick = true
+  store.suppressStripZoom(stripId, 500)
   window.setTimeout(() => {
     suppressNextClick = false
   }, 400)
@@ -2683,6 +2717,13 @@ function onPaperPointerMove(e: PointerEvent) {
 }
 
 function onPaperPointerUp(e: PointerEvent) {
+  // Touch bay-drags finish in onDragAreaTouchEnd — avoid double-finish here
+  if (e.pointerType === 'touch' && paperPointerId === null) {
+    window.setTimeout(() => {
+      klackGestureActive.value = false
+    }, 0)
+    return
+  }
   if (paperPointerId !== null && paperPointerId !== e.pointerId) return
   try {
     if (paperPointerId != null) stripElement.value?.releasePointerCapture(paperPointerId)
@@ -2817,22 +2858,37 @@ function onSizeCompact() {
   nextTick(() => scheduleStripScale(true))
 }
 
+/** Guard against iOS delayed click toggling expand open→closed after zoom click-through. */
+let expanderClickGuardUntil = 0
+
+function armExpanderClickGuard() {
+  expanderClickGuardUntil = Date.now() + 500
+}
+
 function onExpandTopExpander() {
+  if (Date.now() < expanderClickGuardUntil) return
+  armExpanderClickGuard()
   topExpanded.value = true
   adoptManualStripFitBaseline(props.strip.id)
 }
 
 function onCollapseTopExpander() {
+  if (Date.now() < expanderClickGuardUntil) return
+  armExpanderClickGuard()
   topExpanded.value = false
   adoptManualStripFitBaseline(props.strip.id)
 }
 
 function onExpandBottomExpander() {
+  if (Date.now() < expanderClickGuardUntil) return
+  armExpanderClickGuard()
   bottomExpanded.value = true
   adoptManualStripFitBaseline(props.strip.id)
 }
 
 function onCollapseBottomExpander() {
+  if (Date.now() < expanderClickGuardUntil) return
+  armExpanderClickGuard()
   bottomExpanded.value = false
   adoptManualStripFitBaseline(props.strip.id)
 }
@@ -4458,6 +4514,8 @@ const topArrowTitle = computed(() => {
 })
 
 function onFrulClick() {
+  if (Date.now() < expanderClickGuardUntil) return
+  armExpanderClickGuard()
   if (topExpanded.value || bottomExpanded.value) {
     topExpanded.value = false
     bottomExpanded.value = false
@@ -5388,7 +5446,9 @@ const secondaryTimeTitle = computed(() => {
 })
 
 const ssrCoordActive = computed(() => store.isSsrCoordinationActive(props.strip))
+const rtcSimApplicable = computed(() => store.isRtcAssrSimulationApplicable(props.strip))
 const displayAssr = computed(() => store.displayAssrForStrip(props.strip))
+const displayEta = computed(() => store.displayEtaForStrip(props.strip))
 /**
  * RTC face squawk when the bottom slot is CTOT/FLS/SLC (SAAB IFR DEP) and this
  * airport is not in verbal-ACC manual SSR. Otherwise the assigned ES code has nowhere to show.
@@ -5406,6 +5466,9 @@ const showBottomExpAssr = computed(() => !store.multiAirport)
 const assrEditing = ref(false)
 const assrEditText = ref('')
 const assrEditInput = ref<HTMLInputElement | null>(null)
+const etaEditing = ref(false)
+const etaEditText = ref('')
+const etaEditInput = ref<HTMLInputElement | null>(null)
 
 const assrTitle = computed(() => {
   if (ssrCoordActive.value) {
@@ -5423,6 +5486,17 @@ const assrTitle = computed(() => {
 
 /** Paper FPS: short ASSR tooltip only */
 const paperAssrTitle = computed(() => (paperLook.value ? 'ASSR' : assrTitle.value))
+
+const paperEtaTitle = computed(() => {
+  if (!isArrLayout.value) return 'EOBT'
+  if (rtcSimApplicable.value) {
+    const shown = displayEta.value
+    return shown
+      ? `ETA ${shown} (manual)`
+      : 'ETA - click to enter (manual)'
+  }
+  return 'ETA'
+})
 
 function startAssrManualEdit() {
   assrEditText.value = displayAssr.value || ''
@@ -5463,6 +5537,31 @@ function onAssrDblClick() {
   }
   if (!props.strip.canResetSquawk) return
   if (props.strip.squawk) onResetSquawk()
+}
+
+function startEtaManualEdit() {
+  etaEditText.value = displayEta.value || ''
+  etaEditing.value = true
+  nextTick(() => {
+    etaEditInput.value?.focus()
+    etaEditInput.value?.select()
+  })
+}
+
+function onEtaEditBlur() {
+  if (!etaEditing.value) return
+  const digits = etaEditText.value.replace(/\D/g, '').slice(0, 4)
+  etaEditing.value = false
+  store.setManualEta(props.strip.id, digits)
+}
+
+function onEtaEditCancel() {
+  etaEditing.value = false
+}
+
+function onEtaClick() {
+  if (!rtcSimApplicable.value) return
+  startEtaManualEdit()
 }
 
 function onSecondaryTimeClick(event: MouseEvent) {
@@ -5618,6 +5717,10 @@ const primaryTimeLabelTitle = computed(() => {
   if (primaryTimeKind.value === 'ttot') {
     const t = formatHhmmColon(props.strip.ttot)
     return t ? `TTOT ${t}` : 'TTOT'
+  }
+  if (primaryTimeKind.value === 'eta' && rtcSimApplicable.value) {
+    const shown = displayEta.value
+    return shown ? `ETA ${shown} (manual)` : 'ETA - click to enter (manual)'
   }
   return tobtSetByTitle.value
 })
@@ -5965,6 +6068,10 @@ const tsatColorClass = computed(() => {
 })
 
 function onPrimaryTimeClick(event?: MouseEvent) {
+  if (primaryTimeKind.value === 'eta' && rtcSimApplicable.value) {
+    onEtaClick()
+    return
+  }
   if (!canEditPrimaryTime.value) return
   if (primaryTimeKind.value === 'tsat') {
     // Highlighted / empty TSAC: left-click re-sets TSAC from live TSAT
@@ -6231,6 +6338,7 @@ function onDragEnd() {
   markStripDragEnded()
   // HTML5 drag from C/S can still synthesize a click → zoom
   suppressNextClick = true
+  store.suppressStripZoom(props.strip.id, 500)
   window.setTimeout(() => {
     suppressNextClick = false
   }, 400)
@@ -6930,6 +7038,13 @@ function onAhdClick(event: MouseEvent) {
 function onCallsignTouch(event: TouchEvent) {
   // Drag in progress — let strip touchend handle drop (do not stopPropagation)
   if (isDragging.value || paperBayDragging) return
+  // After bay-drag: suppress ghost touchend → zoom (same as click path)
+  if (suppressNextClick) {
+    suppressNextClick = false
+    event.stopPropagation()
+    event.preventDefault()
+    return
+  }
   // Long-click armed: leave it to strip touchend (synthesizes left click → zoom)
   if (longClickArmed) return
   // Short tap → zoom
@@ -10451,6 +10566,7 @@ button.tobt-setby-pm:hover {
   letter-spacing: 0.04em;
 }
 .squawk-empty { cursor: pointer; text-decoration: underline; }
+.eta-empty { cursor: pointer; text-decoration: underline; }
 .squawk-resettable { cursor: pointer; }
 </style>
 

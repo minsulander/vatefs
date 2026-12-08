@@ -91,7 +91,7 @@ import {
     isLopFprDepAirport,
     fprDepDisplayFix,
     parsePobFromRemarks,
-    isType1AtsAirport,
+    shouldKeepLivePrintAssrEta,
 } from "@vatefs/common"
 import { getTransitionAltitudeFt } from "./topsky-airspace.js"
 import { getRtfCallsign } from "./icao-airlines.js"
@@ -1272,32 +1272,37 @@ class FlightStore {
     }
 
     /**
-     * Typ 1 T strips (look:std): keep live TopSky ASSR — no reprint needed when SSR is assigned.
-     * Times (EOBT/ETA/…) still freeze until reprint.
+     * Typ 1 paper/std: keep live TopSky ASSR + ETA — no reprint needed when assigned.
+     * Other printed times (EOBT/…) still freeze until reprint.
      */
-    private keepLivePrintSquawk(strip: FlightStrip): boolean {
-        if (this.config.look !== "std") return false
-        const kind = (strip.stripType || "").toLowerCase()
-        const tower = kind === "arrival" ? strip.ades : strip.adep || strip.airport
-        return isType1AtsAirport(tower)
+    private keepLivePrintAssrEta(strip: FlightStrip): boolean {
+        return shouldKeepLivePrintAssrEta(this.config.look, {
+            stripType: strip.stripType,
+            adep: strip.adep,
+            ades: strip.ades,
+            airport: strip.airport,
+        })
     }
 
     /**
      * Paper/std: freeze printed times + SSR after first face; refresh only on clean reprint.
-     * Exception: Typ 1 T strips always show live ES ASSR.
+     * Exception: Typ 1 paper/std always show live ES ASSR + ETA.
      */
     private freezePaperPrintFace(strip: FlightStrip, paperFresh: boolean): void {
         if (!isPaperStripLook(this.config)) return
         const key = this.paperPrintSnapshotKey(strip.id)
         if (paperFresh) this.paperPrintSnapshots.delete(key)
         const liveSquawk = strip.squawk
-        const keepSquawk = this.keepLivePrintSquawk(strip)
+        const liveEta = strip.eta
+        const keepLive = this.keepLivePrintAssrEta(strip)
         const existing = this.paperPrintSnapshots.get(key)
         if (existing) {
             this.applyPaperPrintSnapshot(strip, existing)
-            if (keepSquawk) {
+            if (keepLive) {
                 strip.squawk = liveSquawk
                 existing.squawk = liveSquawk
+                strip.eta = liveEta
+                existing.eta = liveEta
             }
             return
         }

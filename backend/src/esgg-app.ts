@@ -167,13 +167,35 @@ function esggAppCallsignTokens(side: EsggAppSide): string[] {
     return ["_A_APP", "_E_APP"]
 }
 
+/** Mentor / examiner APP logins that may cover either side. */
+function isMentorAppCallsign(callsign: string): boolean {
+    const u = callsign.toUpperCase()
+    return u.includes("_X_APP") || u.includes("_Z_APP")
+}
+
 function callsignMatchesAppSide(callsign: string, side: EsggAppSide): boolean {
+    const u = callsign.toUpperCase()
+    if (isMentorAppCallsign(u)) return true
+    return esggAppCallsignTokens(side).some((t) => u.includes(t))
+}
+
+function callsignMatchesSpecificAppSide(callsign: string, side: EsggAppSide): boolean {
     const u = callsign.toUpperCase()
     return esggAppCallsignTokens(side).some((t) => u.includes(t))
 }
 
+/** EuroScope SI priority: alphabetically first login wins among equals. */
+function pickAlphaFirstController(controllers: OnlineCtrl[]): OnlineCtrl | undefined {
+    if (controllers.length === 0) return undefined
+    return [...controllers].sort((a, b) =>
+        a.callsign.toUpperCase().localeCompare(b.callsign.toUpperCase()),
+    )[0]
+}
+
 /**
  * Prefer ESGG_A_APP / ESGG_W_APP (or *_E_APP) for the given appendix side; else any APP.
+ * Among matches, pick alphabetically first (ES SI priority). Mentor _X_/_Z_APP are
+ * eligible but lose to a specific side callsign.
  */
 export function resolveEsggAppBySide(
     side: EsggAppSide,
@@ -186,15 +208,23 @@ export function resolveEsggAppBySide(
     if (all.length === 0) return undefined
 
     const bySide = all.filter((c) => callsignMatchesAppSide(c.callsign, side))
+    const specific = bySide.filter((c) => callsignMatchesSpecificAppSide(c.callsign, side))
     const preferred =
-        bySide.find((c) => c.callsign.toUpperCase().startsWith(prefix)) ?? bySide[0]
-    if (preferred) {
-        return { callsign: preferred.callsign, frequency: preferred.frequency, side }
-    }
+        pickAlphaFirstController(
+            specific.filter((c) => c.callsign.toUpperCase().startsWith(prefix)),
+        ) ??
+        pickAlphaFirstController(specific) ??
+        pickAlphaFirstController(
+            bySide.filter((c) => c.callsign.toUpperCase().startsWith(prefix)),
+        ) ??
+        pickAlphaFirstController(bySide) ??
+        pickAlphaFirstController(
+            all.filter((c) => c.callsign.toUpperCase().startsWith(prefix)),
+        ) ??
+        pickAlphaFirstController(all)
 
-    // Solo APP (no A/E/W in callsign) — still valid handoff target
-    const solo = all[0]!
-    return { callsign: solo.callsign, frequency: solo.frequency, side }
+    if (!preferred) return undefined
+    return { callsign: preferred.callsign, frequency: preferred.frequency, side }
 }
 
 export function resolveEsggMisapApp(

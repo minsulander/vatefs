@@ -208,6 +208,26 @@ export function isType1AtsAirport(icao: string | null | undefined): boolean {
     return TYPE1_TOPSKY_SSR_AIRPORTS.has(icao.trim().toUpperCase())
 }
 
+/**
+ * Paper/std print freeze: Typ 1 towers keep live ES ASSR + ETA (no reprint needed).
+ * SAAB digital (`look: saab`) does not use print freeze.
+ */
+export function shouldKeepLivePrintAssrEta(
+    look: string | undefined,
+    opts: {
+        stripType?: string | null
+        adep?: string | null
+        ades?: string | null
+        airport?: string | null
+    },
+): boolean {
+    if (look !== "std" && look !== "paper") return false
+    const kind = (opts.stripType || "").toLowerCase()
+    const tower =
+        kind === "arrival" ? (opts.ades ?? opts.adep) : opts.adep || opts.airport
+    return isType1AtsAirport(tower)
+}
+
 export type SsrCoordinationOpts = {
     /** Arrival → ADES is the tower; DEP/local → ADEP. */
     stripType?: string | null

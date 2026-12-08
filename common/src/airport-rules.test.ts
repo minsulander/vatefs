@@ -5,6 +5,7 @@ import {
     requiresAccCoordination,
     requiresSsrCoordination,
     isType1AtsAirport,
+    shouldKeepLivePrintAssrEta,
     resolveEssaHeavyPreferredDepRwy,
     resolveEssaActiveDepRwyCorrection,
     isEsmsAutoCoordSid,
@@ -60,6 +61,22 @@ assert(requiresSsrCoordination("ESNQ") === false, "ESNQ Typ1 Kiruna")
 assert(isType1AtsAirport("ESPA") === true, "ESPA is Typ 1 ATS")
 assert(isType1AtsAirport("ESOE") === false, "ESOE is not Typ 1 ATS")
 assert(isType1AtsAirport("espa") === true, "Typ 1 case-insensitive")
+assert(
+    shouldKeepLivePrintAssrEta("paper", { stripType: "departure", adep: "ESGG" }) === true,
+    "paper ESGG keeps live ASSR/ETA",
+)
+assert(
+    shouldKeepLivePrintAssrEta("std", { stripType: "arrival", ades: "ESSB" }) === true,
+    "std ESSB ARR keeps live ASSR/ETA",
+)
+assert(
+    shouldKeepLivePrintAssrEta("paper", { stripType: "departure", adep: "ESOE" }) === false,
+    "paper non-Typ1 still freezes ASSR/ETA",
+)
+assert(
+    shouldKeepLivePrintAssrEta("saab", { stripType: "departure", adep: "ESGG" }) === false,
+    "saab look has no print freeze gate",
+)
 assert(requiresSsrCoordination("EHAM") === false, "non-ES never SSR coord hide")
 assert(
     requiresSsrCoordination("ESGG", { stripType: "arrival", ades: "ESOE" }) === true,

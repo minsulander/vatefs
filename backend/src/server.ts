@@ -1393,6 +1393,22 @@ function resolveOnlinePaperRoleCallsign(
  * Determine the callsign of the controller to hand a flight off to.
  * Based on my callsign role and the strip/flight context.
  */
+/** Prefer EuroScope nextController when that login is online with the expected role. */
+function preferNextController(
+    flight: Flight | undefined,
+    role: 'DEL' | 'GND' | 'TWR' | 'APP' | 'CTR',
+): string | undefined {
+    const next = flight?.nextController?.trim()
+    if (!next || !staticConfig.onlineControllers) return undefined
+    const want = next.toUpperCase()
+    for (const ctrl of staticConfig.onlineControllers.values()) {
+        if (ctrl.callsign.toUpperCase() === want && ctrl.role === role) {
+            return ctrl.callsign
+        }
+    }
+    return undefined
+}
+
 function resolveXferTarget(strip: FlightStrip, flight: Flight | undefined): string | undefined {
     // Incoming TopSky ROF: always hand off to the requesting controller
     const rofFrom = flight ? flightStore.getPendingRofRequest(flight) : undefined
@@ -1407,9 +1423,14 @@ function resolveXferTarget(strip: FlightStrip, flight: Flight | undefined): stri
     const myRole = getActingControllerRole() ?? staticConfig.myRole ?? 'TWR'
     switch (myRole) {
         case 'DEL':
-            return getControllerCallsign('GND') ?? getControllerCallsign('TWR')
+            return (
+                preferNextController(flight, 'GND') ??
+                getControllerCallsign('GND') ??
+                preferNextController(flight, 'TWR') ??
+                getControllerCallsign('TWR')
+            )
         case 'GND':
-            return getControllerCallsign('TWR')
+            return preferNextController(flight, 'TWR') ?? getControllerCallsign('TWR')
         case 'TWR':
             if (flight && staticConfig.myAirports.some((a) => a.toUpperCase() === "ESGG")) {
                 const online = staticConfig.onlineControllers?.values()
@@ -1420,11 +1441,15 @@ function resolveXferTarget(strip: FlightStrip, flight: Flight | undefined): stri
                 // Soft G/A or MISAP / ARR-local already in UTFLYGNING → MISAP APP
                 // (appendix: 03→E, 21→W)
                 if (flight.missedApproach || (inUtflygning && arrLike)) {
+                    const nextApp = preferNextController(flight, 'APP')
+                    if (nextApp) return nextApp
                     const arrRwy =
                         flight.arrRwy || staticConfig.activeRunways?.["ESGG"]?.arr?.[0]
                     const app = resolveEsggMisapApp(arrRwy, online)
                     if (app) return app.callsign
                 } else if (strip.stripType === "departure") {
+                    const nextApp = preferNextController(flight, 'APP')
+                    if (nextApp) return nextApp
                     // DEP RNAV SID → APP-E/W (appendix p.4 / p.7)
                     const depRwy =
                         flight.depRwy || staticConfig.activeRunways?.["ESGG"]?.dep?.[0]
@@ -1438,11 +1463,15 @@ function resolveXferTarget(strip: FlightStrip, flight: Flight | undefined): stri
                     if (app) return app.callsign
                 }
             }
-            if (flight?.missedApproach) return getControllerCallsign('APP')
-            if (strip.stripType === 'arrival' || strip.stripType === 'local') return getControllerCallsign('GND')
-            return getControllerCallsign('APP')
+            if (flight?.missedApproach) {
+                return preferNextController(flight, 'APP') ?? getControllerCallsign('APP')
+            }
+            if (strip.stripType === 'arrival' || strip.stripType === 'local') {
+                return preferNextController(flight, 'GND') ?? getControllerCallsign('GND')
+            }
+            return preferNextController(flight, 'APP') ?? getControllerCallsign('APP')
         case 'APP':
-            return getControllerCallsign('CTR')
+            return preferNextController(flight, 'CTR') ?? getControllerCallsign('CTR')
         default:
             return undefined
     }

@@ -195,6 +195,7 @@ export {
     requiresAccCoordination,
     requiresSsrCoordination,
     isType1AtsAirport,
+    shouldKeepLivePrintAssrEta,
     resolveEssaHeavyPreferredDepRwy,
     resolveEssaActiveDepRwyCorrection,
     ESMS_AUTO_COORD_INIT_XFL_FT,

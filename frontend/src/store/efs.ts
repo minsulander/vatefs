@@ -896,6 +896,10 @@ export const useEfsStore = defineStore("efs", () => {
     const ssrCoordOverrideIds = ref(new Set<string>())
     /** Manual (non-ES) SSR codes while in coordination hide mode. */
     const manualSsrByStripId = ref(new Map<string, string>())
+    /** Manual ETA (HHmm) while RTC ASSR Simulation blanks live ES ETA (non–Typ 1). */
+    const manualEtaByStripId = ref(new Map<string, string>())
+    /** Suppress openStripZoom after touch-drag (survives strip remount). */
+    const suppressStripZoomUntilById = ref(new Map<string, number>())
     const showTobtSetByA = ref(DEFAULT_UI_SETTINGS.showTobtSetByA)
     const ctotInScratchpad = ref(DEFAULT_UI_SETTINGS.ctotInScratchpad)
     const stripPrintSound = ref<StripPrintSound>(DEFAULT_UI_SETTINGS.stripPrintSound)
@@ -1668,12 +1672,20 @@ export const useEfsStore = defineStore("efs", () => {
         anchorRect: StripZoomAnchor | null
     } | null>(null)
 
+    function suppressStripZoom(stripId: string, ms = 500) {
+        const next = new Map(suppressStripZoomUntilById.value)
+        next.set(stripId, Date.now() + ms)
+        suppressStripZoomUntilById.value = next
+    }
+
     function openStripZoom(opts: {
         stripId: string
         bayId: string
         sectionId: string
         anchorRect?: StripZoomAnchor | null
     }) {
+        const until = suppressStripZoomUntilById.value.get(opts.stripId)
+        if (until && Date.now() < until) return
         stripZoomSession.value = {
             stripId: opts.stripId,
             bayId: opts.bayId,
@@ -3370,9 +3382,14 @@ export const useEfsStore = defineStore("efs", () => {
         return manualSsrByStripId.value.get(strip.id) || ''
     }
 
-    /** ETA shown on strip: blank under RTC ASSR Simulation (non–Typ 1). */
+    /**
+     * ETA shown on strip: under RTC ASSR Simulation (non–Typ 1) use manual entry
+     * (same coordination flow as ASSR); else live ES ETA.
+     */
     function displayEtaForStrip(strip: FlightStrip): string {
-        if (isRtcAssrSimulationApplicable(strip)) return ''
+        if (isRtcAssrSimulationApplicable(strip)) {
+            return manualEtaByStripId.value.get(strip.id) || ''
+        }
         return strip.eta || ''
     }
 
@@ -3382,6 +3399,18 @@ export const useEfsStore = defineStore("efs", () => {
         if (digits) next.set(stripId, digits)
         else next.delete(stripId)
         manualSsrByStripId.value = next
+        stripsVersion.value++
+    }
+
+    function setManualEta(stripId: string, hhmm: string) {
+        const digits = hhmm.replace(/\D/g, '').slice(0, 4)
+        const next = new Map(manualEtaByStripId.value)
+        if (digits.length >= 3) {
+            next.set(stripId, digits.length === 3 ? digits.padStart(4, '0') : digits)
+        } else {
+            next.delete(stripId)
+        }
+        manualEtaByStripId.value = next
         stripsVersion.value++
     }
 
@@ -4532,7 +4561,9 @@ export const useEfsStore = defineStore("efs", () => {
         displayAssrForStrip,
         displayEtaForStrip,
         setManualSsr,
+        setManualEta,
         overrideSsrCoordination,
+        suppressStripZoom,
         stampQnhGivenForAirport,
         autoParkAvailable,
         stripPrintSound,

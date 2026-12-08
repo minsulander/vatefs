@@ -685,10 +685,11 @@ export function getControllerFrequency(role: ControllerRole): number | undefined
  */
 export function getControllerCallsign(role: ControllerRole): string | undefined {
     if (!staticConfig.onlineControllers) return undefined
-    for (const ctrl of staticConfig.onlineControllers.values()) {
-        if (ctrl.role === role) return ctrl.callsign
-    }
-    return undefined
+    // EuroScope SI priority: alphabetically first login among the same role
+    const matches = [...staticConfig.onlineControllers.values()]
+        .filter((ctrl) => ctrl.role === role)
+        .sort((a, b) => a.callsign.toUpperCase().localeCompare(b.callsign.toUpperCase()))
+    return matches[0]?.callsign
 }
 
 /** Resolve online controller login callsign from EuroScope position SI (e.g. GE → ESGG_E_APP). */
