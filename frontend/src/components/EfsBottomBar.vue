@@ -28,7 +28,7 @@
         :title="
           store.paperEsLinked
             ? 'ES/TopSky linked — ASSUME & transfer on (ground states always on)'
-            : 'ES/TopSky unlinked — ASSUME & transfer off (ground states still on)'
+            : 'ES/TopSky unlinked — only ground states (no ASSUME / transfer)'
         "
         @click="store.setPaperEsLinked(!store.paperEsLinked)"
       >

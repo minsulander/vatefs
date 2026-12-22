@@ -58,6 +58,19 @@ export function isPaperRolesConfig(config: {
     return isAdStripTowerBoard(config)
 }
 
+/**
+ * Manual paper board: printed strip stays where the controller drops it.
+ * Generic T (`look: std`) and ESMS/ESSB AD boards. Landvetter (`look: paper`,
+ * not AD-strip tower) still auto-moves from section rules.
+ */
+export function isManualPaperBoardConfig(config: {
+    look?: string
+    myCallsign?: string
+    myAirports?: string[]
+}): boolean {
+    return isPaperRolesConfig(config)
+}
+
 /** Paper FPS boards: AD strips (look:paper) and T strips (look:std). */
 export function isPaperStripLook(config: { look?: string }): boolean {
     return config.look === "paper" || config.look === "std"
@@ -1054,6 +1067,62 @@ export function restorePaperRolesFromSettings(
 export function isPaperEsLinked(): boolean {
     if (!isPaperRolesConfig(staticConfig)) return true
     return staticConfig.paperEsLinked !== false
+}
+
+/**
+ * Paper ES/TopSky unlinked: only ground-state writes go to EuroScope.
+ * ASSUME, transfer, CLR, CTL, CFL and other assigned-data writes stay off.
+ */
+export function isPaperGroundStateOnly(): boolean {
+    return isPaperRolesConfig(staticConfig) && !isPaperEsLinked()
+}
+
+/**
+ * EuroScope writes blocked while paper ES/TopSky is unlinked.
+ * Ground state (`setGroundState`) stays allowed; plugin infra (refresh, route) too.
+ */
+const PAPER_UNLINKED_UDP_BLOCK = new Set([
+    "assume",
+    "transfer",
+    "refuse",
+    "release",
+    "toggleClearanceFlag",
+    "setClearedToLand",
+    "unsetClearedToLand",
+    "goaround",
+    "setEfsGoAround",
+    "unsetEfsGoAround",
+    "rof",
+    "efsRof",
+    "contactme",
+    "cdmPm",
+    "clearScratchpad",
+    "setScratch",
+    "setScratchTmp",
+    "grpStand",
+    "setHs",
+    "setCoo",
+    "initiateCoordination",
+    "acceptCoordination",
+    "refuseCoordination",
+    "resetSquawk",
+    "assignDepartureRunway",
+    "assignSid",
+    "assignArrivalRunway",
+    "assignHeading",
+    "assignDirect",
+    "assignCfl",
+    "setEobt",
+    "setAsrt",
+    "setTsac",
+    "setCtoc",
+    "setTobt",
+    "amendFlightPlan",
+])
+
+export function paperUnlinkedAllowsUdpType(type: string | undefined): boolean {
+    if (!type) return true
+    return !PAPER_UNLINKED_UDP_BLOCK.has(type)
 }
 
 export function setPaperEsLinked(linked: boolean): boolean {

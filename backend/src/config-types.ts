@@ -220,8 +220,9 @@ export interface SectionRule {
 
     /**
      * When true, flight must look like an arrival despite possible bad FPL direction:
-     * ARR groundstate, clearedToLand, destination/alternate at our airport (not a pure
+     * ARR groundstate, clearedToLand, destination at our airport (not a pure
      * departure from us), or STAR/arrRwy while not originating at our airport.
+     * ALTN alone does not count (divert = ADES changed to our airport).
      */
     arrivalLike?: boolean
 
@@ -394,6 +395,12 @@ export interface DeleteRule {
      * Only applies when radarTargetPositionUpdate provides altitude data
      */
     minAltitudeAboveField?: number
+
+    /**
+     * With controller: not_myself — also require a real tracking owner
+     * (non-empty controller). Prevents untracked airborne deps matching not_myself.
+     */
+    trackedByOther?: boolean
 
     /**
      * Delete if aircraft is outside strip visibility range:

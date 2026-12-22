@@ -1,6 +1,7 @@
 # Stockholm/Bromma AD board — hidden from the config menu.
 # Loaded as a PAPER overlay for ESSB DEL/GND/TWR (or sole myAirport ESSB).
 # Menu entry is paper.yml (PAPER). Uses AD strip chrome (look: paper) + AD roles.
+# Manual board: printed strips stay where the controller drops them.
 # Single runway 12/30.
 
 name: ESSB

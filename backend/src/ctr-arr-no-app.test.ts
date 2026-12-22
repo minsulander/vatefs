@@ -112,9 +112,20 @@ async function main() {
     const cfg = baseConfig()
     assert.equal(flightLooksLikeArrival(bcs8ptFlight(), cfg), true)
     assert.equal(
-        flightLooksLikeArrival(bcs8ptFlight({ destination: "ENGM", origin: "EDDH", alternate: "ESSA" }), cfg),
-        true,
-        "alternate at ESSA counts as arrival-like"
+        flightLooksLikeArrival(
+            bcs8ptFlight({
+                destination: "ENGM",
+                origin: "EDDH",
+                alternate: "ESSA",
+                groundstate: "",
+                star: undefined,
+                arrRwy: undefined,
+                clearedToLand: false,
+            }),
+            cfg
+        ),
+        false,
+        "ALTN alone is not arrival-like (divert requires ADES change)"
     )
     assert.equal(
         flightLooksLikeArrival(

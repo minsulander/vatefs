@@ -22,6 +22,10 @@ import {
     prefixedSectionId,
     isAnonymousSpecialStripId,
     anonymousSpecialStripKind,
+    getRelevantActiveAirports,
+    parseStripAirportId,
+    stripIdForAirport,
+    withAirportScope,
 } from "./multi-airport.js"
 import {
     filterEssaLayout,
@@ -299,20 +303,27 @@ class EfsStore {
     /**
      * Soft-delete active strips for a callsign into trash (e.g. Auto PARK → delete_parked).
      * Returns the strip ids removed.
+     * In multiAirport, pass stripId to trash only that instance (avoid wiping siblings).
      */
-    softDeleteCallsignToTrash(callsign: string, metaOrCode?: TrashMeta | string): string[] {
+    softDeleteCallsignToTrash(
+        callsign: string,
+        metaOrCode?: TrashMeta | string,
+        stripId?: string,
+    ): string[] {
         // Empty callsign would match every local note/vehicle strip — never mass-delete those
         if (!callsign) return []
         const matches = [...this.strips.values()].filter(
             (s) =>
                 s.callsign === callsign &&
                 s.stripType !== 'note' &&
-                s.stripType !== 'vehicle',
+                s.stripType !== 'vehicle' &&
+                (!stripId || s.id === stripId),
         )
         const ids: string[] = []
         for (const strip of matches) {
             this.stashDeletedStrip(strip, metaOrCode)
             this.strips.delete(strip.id)
+            flightStore.removeStripAssignment(strip.id)
             ids.push(strip.id)
         }
         return ids
@@ -834,12 +845,22 @@ class EfsStore {
                 // runway_b is created at runtime — keep a matching drag rule
                 const has = staticConfig.moveRules.some((r) => r.toSectionId === "runway_b")
                 if (!has) {
-                    staticConfig.moveRules.push({
-                        id: "to_runway_b",
-                        toSectionId: "runway_b",
-                        command: { type: "setGroundstate", value: "LINEUP" },
-                        priority: 50,
-                    })
+                    staticConfig.moveRules.push(
+                        {
+                            id: "to_runway_b_dep",
+                            toSectionId: "runway_b",
+                            direction: "departure",
+                            command: { type: "setGroundstate", value: "LINEUP" },
+                            priority: 50,
+                        },
+                        {
+                            id: "to_runway_b_local",
+                            toSectionId: "runway_b",
+                            direction: "local",
+                            command: { type: "setGroundstate", value: "LINEUP" },
+                            priority: 50,
+                        },
+                    )
                 }
             }
             withHeights = applyPaperRoleLayout(
@@ -1683,15 +1704,23 @@ class EfsStore {
         const strip = this.strips.get(stripId)
         if (!strip) return undefined
 
-        // Mark the flight as manually deleted so it won't be auto-restored
         // Anonymous VFR/CROSS: flight is keyed by strip id (`vfrdep:uuid`), not empty callsign
         const flight =
             flightStore.getFlight(strip.callsign) ||
             (isAnonymousSpecialStripId(strip.id) ? flightStore.getFlight(strip.id) : undefined)
+
+        // Per-strip delete in multiAirport — do not cascade to sibling CS@ICAO strips
+        flightStore.markStripManuallyDeleted(stripId)
+
         if (flight) {
-            flight.deleted = true
-            flight.manuallyDeleted = true
             flight.lastDeleteRule = 'manual'
+            const stillActive = flightStore.hasActiveStripAssignmentForCallsign(
+                strip.callsign || strip.id,
+            )
+            if (!stillActive) {
+                flight.deleted = true
+                flight.manuallyDeleted = true
+            }
         }
 
         this.stashDeletedStrip(strip, 'manual')
@@ -1752,6 +1781,44 @@ class EfsStore {
         const flight =
             flightStore.getFlight(saved.callsign) ||
             (isAnonymousSpecialStripId(saved.id) ? flightStore.getFlight(saved.id) : undefined)
+
+        // RTC: bare callsign trash entries must not recreate a dual beside CS@ICAO
+        let restoreId = saved.id
+        if (
+            flight &&
+            isMultiAirportConfig(staticConfig) &&
+            saved.callsign &&
+            !parseStripAirportId(saved.id)
+        ) {
+            const relevant = getRelevantActiveAirports(
+                flight,
+                staticConfig.activeAirports ?? staticConfig.myAirports,
+            )
+            const airport =
+                saved.airport && relevant.includes(saved.airport)
+                    ? saved.airport
+                    : relevant[0]
+            if (airport) {
+                restoreId = stripIdForAirport(saved.callsign, airport)
+                const existing = this.strips.get(restoreId)
+                if (existing) {
+                    flightStore.clearStripManuallyDeleted(restoreId)
+                    flight.deleted = false
+                    flight.manuallyDeleted = false
+                    flight.deletedByBeyondRange = false
+                    flight.lastDeleteRule = undefined
+                    flight.noSectionFound = false
+                    console.log(
+                        `Strip ${stripId} restore skipped — ${restoreId} already on bay`,
+                    )
+                    return { strip: existing, clearedPark: false }
+                }
+            }
+        }
+
+        flightStore.clearStripManuallyDeleted(stripId)
+        if (restoreId !== stripId) flightStore.clearStripManuallyDeleted(restoreId)
+
         if (flight) {
             flight.deleted = false
             flight.manuallyDeleted = false
@@ -1778,8 +1845,12 @@ class EfsStore {
         // Prefer current section rules; fall back to SYSTEM INBOUND, then saved place
         let bayId = saved.bayId
         let sectionId = saved.sectionId
+        const restoreAirport = parseStripAirportId(restoreId)?.airport
         if (flight) {
-            const target = determineSectionForFlight(flight, staticConfig)
+            const scoped = restoreAirport
+                ? withAirportScope(staticConfig, restoreAirport)
+                : staticConfig
+            const target = determineSectionForFlight(flight, scoped, restoreAirport)
             if (target) {
                 bayId = target.bayId
                 sectionId = target.sectionId
@@ -1797,7 +1868,7 @@ class EfsStore {
 
         // Insert at top of section (shift others down)
         const sectionStrips = this.getStripsForSection(bayId, sectionId, false)
-            .filter((s) => s.id !== saved.id)
+            .filter((s) => s.id !== saved.id && s.id !== restoreId)
             .sort((a, b) => a.position - b.position)
         for (const s of sectionStrips) {
             s.position += 1
@@ -1814,6 +1885,7 @@ class EfsStore {
         if (saved.stripType === 'note' || saved.stripType === 'vehicle' || !flight) {
             const restored: FlightStrip = {
                 ...saved,
+                id: restoreId,
                 bayId,
                 sectionId,
                 position: 0,
@@ -1821,11 +1893,11 @@ class EfsStore {
                 actions: undefined,
             }
             this.strips.set(restored.id, restored)
-            console.log(`Strip ${stripId} restored from trash → ${sectionId}`)
+            console.log(`Strip ${restoreId} restored from trash → ${sectionId}`)
             return { strip: restored, clearedPark }
         }
 
-        const restored = flightStore.restoreStripToSection(saved.id, flight, bayId, sectionId, 0)
+        const restored = flightStore.restoreStripToSection(restoreId, flight, bayId, sectionId, 0)
         if (restored) {
             this.strips.set(restored.id, restored)
             console.log(
@@ -1835,16 +1907,18 @@ class EfsStore {
             return { strip: restored, clearedPark }
         }
 
-        // Fallback: put saved strip back
+        // Fallback: put saved strip back (as restoreId in multi)
         const fallback: FlightStrip = {
             ...saved,
+            id: restoreId,
+            airport: restoreAirport ?? saved.airport,
             bayId,
             sectionId,
             position: 0,
             bottom: false,
         }
         this.strips.set(fallback.id, fallback)
-        console.log(`Strip ${stripId} restored from trash (snapshot) → ${sectionId}`)
+        console.log(`Strip ${restoreId} restored from trash (snapshot) → ${sectionId}`)
         return { strip: fallback, clearedPark }
     }
 

@@ -1,5 +1,5 @@
-# Standard paper board. A printed strip lands in pending departure or
-# pending arrival and stays there until the controller drags it.
+# Standard paper board (also ESSB overlay). A printed strip lands in pending
+# departure or pending arrival and stays there until the controller drags it.
 
 sectionRules:
   pending_dep_print:
@@ -53,8 +53,17 @@ moveRules:
       value: TAXI
     priority: 40
 
-  to_runway:
+  to_runway_dep:
     toSectionId: runway
+    direction: departure
+    command:
+      type: setGroundstate
+      value: LINEUP
+    priority: 50
+
+  to_runway_local:
+    toSectionId: runway
+    direction: local
     command:
       type: setGroundstate
       value: LINEUP

@@ -203,7 +203,7 @@ import {
     resolveEsaaPluginsDir,
     resolveIcaoAirlinesFile,
 } from "./euroscope-paths.js"
-import { setMyCallsign, setMyAirports, setIsController, setMyFrequency, setMyPositionId, setActiveRunways, setEssaAssignedRunways, staticConfig, determineMoveAction, applyConfig, parseControllerRole, setMyRole, updateOnlineController, removeOnlineController, clearOnlineControllers, getControllerCallsign, setActiveAirports, setColumnAirport, setColumnCount, rebuildMultiAirportLayout, isEssaRolesConfig, setEssaRoles, restoreEssaRolesFromSettings, setWorkspaceOpenSectionIds, isEsggRolesConfig, setEsggRoles, restoreEsggRolesFromSettings, hasEsggPositionRole, isPaperRolesConfig, isPaperStripLook, setPaperRoles, restorePaperRolesFromSettings, isPaperEsLinked, setPaperEsLinked, setPaperOpenSectionIds, ensurePaperOpenSection, closePaperOpenSection, getActingControllerRole, controllerCallsignsEqual, PAPER_CONFIG_FILE, isUnifiedPaperConfigFile, resolvePaperConfigFile } from "./config.js"
+import { setMyCallsign, setMyAirports, setIsController, setMyFrequency, setMyPositionId, setActiveRunways, setEssaAssignedRunways, staticConfig, determineMoveAction, applyConfig, parseControllerRole, setMyRole, updateOnlineController, removeOnlineController, clearOnlineControllers, getControllerCallsign, setActiveAirports, setColumnAirport, setColumnCount, rebuildMultiAirportLayout, isEssaRolesConfig, setEssaRoles, restoreEssaRolesFromSettings, setWorkspaceOpenSectionIds, isEsggRolesConfig, setEsggRoles, restoreEsggRolesFromSettings, hasEsggPositionRole, isPaperRolesConfig, isPaperStripLook, setPaperRoles, restorePaperRolesFromSettings, isPaperEsLinked, isPaperGroundStateOnly, paperUnlinkedAllowsUdpType, setPaperEsLinked, setPaperOpenSectionIds, ensurePaperOpenSection, closePaperOpenSection, getActingControllerRole, controllerCallsignsEqual, PAPER_CONFIG_FILE, isUnifiedPaperConfigFile, resolvePaperConfigFile } from "./config.js"
 import {
     PAPER_OPTIONAL_SECTION_PUSHBACK,
     isPaperTmaAssumeCross,
@@ -1000,10 +1000,11 @@ function executeMoveCommand(
             // T+P / TMA: clearance checkbox is local — do not write EuroScope CLR
             const stripType = stripForAssume?.stripType
             if (
+                isPaperGroundStateOnly() ||
                 flightStore.paperClrCheckboxesLocalOnly() ||
                 !flightStore.paperClrGivenDrivesEuroScope(stripType)
             ) {
-                if (flightStore.paperClrCheckboxesLocalOnly()) {
+                if (flightStore.paperClrCheckboxesLocalOnly() || isPaperGroundStateOnly()) {
                     flight.clearanceReadback = !!command.value
                     if (staticConfig.look === "paper" && command.value) {
                         flight.clearanceRead = true
@@ -1022,6 +1023,9 @@ function executeMoveCommand(
         }
 
         case "setClearedToLand":
+            if (isPaperGroundStateOnly()) {
+                break
+            }
             if (command.value) {
                 sendUdp(JSON.stringify({ type: "setClearedToLand", callsign }))
             } else {
@@ -1198,7 +1202,7 @@ flightStore.setAutoParkCommandHandler((callsign) => {
 type OutboundPluginCommand =
     | { type: "setClearedToLand"; callsign: string }
     | { type: "unsetClearedToLand"; callsign: string }
-    | { type: "setGroundState"; callsign: string; state: string }
+    | { type: "setGroundState"; callsign: string; state: string; assumeIfUntracked?: boolean }
     | { type: "transfer"; callsign: string; targetCallsign?: string }
     | { type: "release"; callsign: string }
     | { type: "assume"; callsign: string }
@@ -3590,7 +3594,7 @@ function assumePendingAppInboundOnCtl(strip: {
 
 /**
  * Paper (ESGG look:paper or generic std AD/T/P): assume an unowned strip.
- * Does not steal. Gated by paperEsLinked on generic paper (ASSUME/transfer only).
+ * Does not steal. Gated by paperEsLinked on generic paper / ESMS / ESSB.
  */
 function assumeUntrackedPaperFlight(flight: Flight, reason: string): boolean {
     const esggPaper = staticConfig.look === "paper"
@@ -5730,7 +5734,7 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                         (fromAbovePush && fromSectionId !== canonicalTargetSectionId) ||
                         (wasIncomingTransfer && fromAbovePush && toPushStart))
 
-                if (flight && (refuseViaTaxi || refuseViaInbound)) {
+                if (flight && isPaperEsLinked() && (refuseViaTaxi || refuseViaInbound)) {
                     sendUdp(
                         JSON.stringify({
                             type: "refuse",
@@ -5749,7 +5753,7 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                     console.log(
                         `[MOVE] ${result.strip.callsign}: REFUSE (${refuseReason})`,
                     )
-                } else if (flight && leftAbovePushPin) {
+                } else if (flight && isPaperEsLinked() && leftAbovePushPin) {
                     flightStore.markAbovePushDragReleased(result.strip.callsign)
                     flightStore.clearAbovePushPinned(result.strip.callsign)
                     sendUdp(
@@ -5788,7 +5792,7 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                         )
                         flightStore.applyOptimisticGroundstate(result.strip.callsign, pinExitGs)
                     }
-                    if (wasIncomingTransfer) {
+                    if (wasIncomingTransfer && isPaperEsLinked()) {
                         sendUdp(
                             JSON.stringify({
                                 type: "assume",
@@ -5809,6 +5813,7 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                     )
                 } else if (
                     flight &&
+                    isPaperEsLinked() &&
                     (leftPinTray || leftSectionWhileIncoming || assumeViaTaxiToSequence)
                 ) {
                     sendUdp(
@@ -6314,6 +6319,7 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                         )
                         if (
                             staticConfig.look === "paper" &&
+                            !isPaperGroundStateOnly() &&
                             toPabanan &&
                             arrOrLocal &&
                             !ctlAlreadyByRule &&
@@ -6858,17 +6864,21 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                 console.log(`[ACTION] ${message.action} on ${message.stripId} (${strip.callsign})`)
                 const flight = flightStore.getFlight(strip.callsign)
 
-                // Generic paper: ES/TopSky link off → block ASSUME / XFER only
-                // (ground-state actions and moveRules still run).
-                if (
-                    isPaperRolesConfig(staticConfig) &&
-                    !isPaperEsLinked() &&
-                    (message.action === "ASSUME" || message.action === "XFER")
-                ) {
-                    console.log(
-                        `[PAPER] ES/TopSky unlinked — skip ${message.action} on ${strip.callsign}`,
-                    )
-                    break
+                // Paper ES/TopSky off: EuroScope writes are ground states only.
+                // CLR clickspots stay as local paper marks; ASSUME/XFER/CTL/CFL/… skip.
+                if (isPaperGroundStateOnly()) {
+                    const gsOnlyActions = new Set([
+                        "PUSH", "TXO", "TXI", "STUP", "LU", "CTO", "ARR", "PARK",
+                        "DEICE", "READY", "TAXI", "LINEUP", "NOGS",
+                        "toggleClearanceFlag", "toggleClearanceRead", "toggleClearanceReadback",
+                        "FRQ", "RTO",
+                    ])
+                    if (!gsOnlyActions.has(message.action)) {
+                        console.log(
+                            `[PAPER] ES/TopSky unlinked — skip ${message.action} on ${strip.callsign}`,
+                        )
+                        break
+                    }
                 }
 
                 // READY is a compound action: set DE-ICE groundstate + transfer
@@ -7076,18 +7086,22 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                         if (clrFlight) reevaluateAndBroadcast(strip.callsign)
                     } else {
                         // Paper: assume untracked DEP/local before CLR on (TWR top-down + CD/DEL)
-                        if (desired && clrFlight) {
+                        if (desired && clrFlight && !isPaperGroundStateOnly()) {
                             assumeUntrackedPaperDepLocal(clrFlight, strip.stripType, "voice CLR")
                         }
-                        sendUdp(
-                            JSON.stringify({
-                                type: "toggleClearanceFlag",
-                                callsign: strip.callsign,
-                                desired,
-                            } satisfies OutboundPluginCommand),
-                        )
-                        if (clrFlight) {
-                            flightStore.applyOptimisticClearance(strip.callsign, desired)
+                        if (isPaperGroundStateOnly() && clrFlight) {
+                            clrFlight.clearanceReadback = desired
+                        } else {
+                            sendUdp(
+                                JSON.stringify({
+                                    type: "toggleClearanceFlag",
+                                    callsign: strip.callsign,
+                                    desired,
+                                } satisfies OutboundPluginCommand),
+                            )
+                            if (clrFlight) {
+                                flightStore.applyOptimisticClearance(strip.callsign, desired)
+                            }
                         }
                     }
                 } else if (message.action === "toggleClearanceRead") {
@@ -7096,7 +7110,8 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                     // Std / TMA covering: Received is local only — never touches ES CLR.
                     // Undo never RELEASE — ownership stays if already assumed.
                     if (flight) {
-                        const tmaLocal = flightStore.paperClrCheckboxesLocalOnly()
+                        const tmaLocal =
+                            flightStore.paperClrCheckboxesLocalOnly() || isPaperGroundStateOnly()
                         if (tmaLocal || staticConfig.look !== "paper") {
                             const turningOn = !flight.clearanceRead
                             flight.clearanceRead = !flight.clearanceRead
@@ -7153,7 +7168,9 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
                     // Arrivals: local checkbox only (no ES CLR).
                     // ESGG AD: checking Given also checks Received. Std: never touch Received.
                     if (flight) {
-                        const drivesEs = flightStore.paperClrGivenDrivesEuroScope(strip.stripType)
+                        const drivesEs =
+                            flightStore.paperClrGivenDrivesEuroScope(strip.stripType) &&
+                            !isPaperGroundStateOnly()
                         const desired = drivesEs
                             ? !(flight.clearance || flight.clearanceReadback)
                             : !flight.clearanceReadback
@@ -8695,7 +8712,8 @@ async function handleTypedMessage(socket: WebSocket, message: ClientMessage) {
         }
 
         case "spawnStrip": {
-            // ESSA / OTHER workspace force-create (not paper-gated)
+            // ESSA / OTHER workspace force-create (not paper-gated).
+            // RTC multiAirport uses finalizeFlightStrips (no bare CS); paper uses Print.
             if (staticConfig.look === "paper") {
                 sendMessage(socket, {
                     type: "notify",
@@ -10207,6 +10225,7 @@ app.get("/api/flight/:callsign", async (req, res) => {
 function applyPrintStripResult(
     result: {
         strip?: import("@vatefs/common").FlightStrip
+        strips?: import("@vatefs/common").FlightStrip[]
         softDeleted?: boolean
         shiftedCallsigns?: string[]
         freshReprint?: boolean
@@ -10214,13 +10233,16 @@ function applyPrintStripResult(
     },
     options?: { playPrintAnim?: boolean },
 ): import("@vatefs/common").FlightStrip | undefined {
-    if (result.softDeleted || !result.strip) return undefined
+    const primary = result.strip ?? result.strips?.[0]
+    if (result.softDeleted || !primary) return undefined
 
-    const freshReprint = !!result.freshReprint || !!store.getStrip(result.strip.id)
+    const freshReprint = !!result.freshReprint || !!store.getStrip(primary.id)
     if (freshReprint) {
+        // Multi: trash only this strip id so sibling CS@ICAO strips stay
         const deletedIds = store.softDeleteCallsignToTrash(
-            result.strip.callsign,
+            primary.callsign,
             "strip_reprint",
+            isMultiAirportConfig(staticConfig) ? primary.id : undefined,
         )
         for (const id of deletedIds) {
             scribbleStore.clearScribbles(id)
@@ -10230,11 +10252,15 @@ function applyPrintStripResult(
         if (deletedIds.length > 0) broadcastDeletedStrips()
     }
 
-    const applied = store.updateStripFromFlight(result.strip, { allowPositionChange: true })
+    const toApply =
+        result.strips && result.strips.length > 0 ? result.strips : [primary]
+    let applied: import("@vatefs/common").FlightStrip | undefined
+    for (const strip of toApply) {
+        applied = store.updateStripFromFlight(strip, { allowPositionChange: true })
+    }
     if (result.shiftedCallsigns) {
         for (const shifted of result.shiftedCallsigns) {
-            const shiftedStrip = flightStore.regenerateStrip(shifted)
-            if (shiftedStrip) {
+            for (const shiftedStrip of flightStore.regenerateStrips(shifted)) {
                 broadcastStrip(
                     store.updateStripFromFlight(shiftedStrip, { allowPositionChange: true }),
                 )
@@ -10249,14 +10275,17 @@ function applyPrintStripResult(
     } else if (options?.playPrintAnim) {
         broadcastOpts.playPrintAnim = true
     }
-    broadcastStrip(
-        applied,
-        broadcastOpts.playPrintAnim || broadcastOpts.cleanReprint ? broadcastOpts : undefined,
-    )
-    if (freshReprint && applied && staticConfig.look === "paper") {
-        scribbleStore.clearScribbles(applied.id)
-        broadcastScribbleUpdate(applied.id, [])
-        void pushStripToRemote(applied.id)
+    for (const strip of toApply) {
+        const appliedOne = store.getStrip(strip.id) ?? strip
+        broadcastStrip(
+            appliedOne,
+            broadcastOpts.playPrintAnim || broadcastOpts.cleanReprint ? broadcastOpts : undefined,
+        )
+        if (freshReprint && staticConfig.look === "paper") {
+            scribbleStore.clearScribbles(appliedOne.id)
+            broadcastScribbleUpdate(appliedOne.id, [])
+            void pushStripToRemote(appliedOne.id)
+        }
     }
     lastPendingPrintFp = ""
     broadcastPendingPrintList()
@@ -10931,11 +10960,46 @@ server.on("upgrade", (request, socket, head) => {
 // UDP socket for sending
 let lastUdpString = ""
 const udpOut = dgram.createSocket("udp4")
+function flightTrackedByOther(callsign: string): boolean {
+    const flight = flightStore.getFlight(callsign)
+    if (!flight) return false
+    const ownerCs = (flight.controller || "").trim().toUpperCase()
+    const ownerSi = (flight.controllerId || "").trim().toUpperCase()
+    if (!ownerCs && !ownerSi) return false
+    const myCs = (staticConfig.myCallsign || "").trim().toUpperCase()
+    const mySi = (staticConfig.myPositionId || "").trim().toUpperCase()
+    if (myCs && ownerCs === myCs) return false
+    if (mySi && ownerSi && ownerSi === mySi) return false
+    return true
+}
+
 function sendUdp(udpString: string) {
-    udpOut.send(udpString, udpOutPort, udpHost, (err, bytes) => {
+    let outbound = udpString
+    if (isPaperGroundStateOnly()) {
+        try {
+            const parsed = JSON.parse(udpString) as { type?: string; callsign?: string; state?: string }
+            const type = parsed?.type
+            if (!paperUnlinkedAllowsUdpType(type)) {
+                console.log(`[PAPER] ES/TopSky unlinked — skip ${type}${parsed.callsign ? ` on ${parsed.callsign}` : ""}`)
+                return
+            }
+            if (type === "setGroundState" && parsed.callsign) {
+                if (flightTrackedByOther(parsed.callsign)) {
+                    console.log(
+                        `[PAPER] ES/TopSky unlinked — skip setGroundState on ${parsed.callsign} (tracked by other)`,
+                    )
+                    return
+                }
+                outbound = JSON.stringify({ ...parsed, assumeIfUntracked: false })
+            }
+        } catch {
+            // Non-JSON UDP still goes out
+        }
+    }
+    udpOut.send(outbound, udpOutPort, udpHost, (err, bytes) => {
         if (err) console.log("udp err", err, "bytes", bytes)
     })
-    lastUdpString = udpString
+    lastUdpString = outbound
 }
 
 /**
@@ -12207,8 +12271,8 @@ function applyViffPoll(result: ViffPollResult) {
         }
 
         if (changed) {
-            const updated = flightStore.regenerateStrip(strip.callsign)
-            if (updated) {
+            // Prefer strip.id so RTC CS@ICAO assignments refresh CTOT/SSR live
+            for (const updated of flightStore.regenerateStrips(strip.id || strip.callsign)) {
                 updateAndBroadcastStrip(updated)
             }
         }

@@ -1,6 +1,7 @@
 # Malmö/Sturup AD board — hidden from the config menu.
 # Loaded as a PAPER overlay for ESMS DEL/GND/TWR (or sole myAirport ESMS).
 # Menu entry is paper.yml (PAPER). Uses AD strip chrome (look: paper) + AD roles.
+# Manual board: printed strips stay where the controller drops them.
 
 name: ESMS
 look: paper
@@ -128,15 +129,33 @@ moveRules:
       value: TAXI
     priority: 35
 
-  to_runway:
+  to_runway_dep:
     toSectionId: runway
+    direction: departure
     command:
       type: setGroundstate
       value: LINEUP
     priority: 50
 
-  to_runway_b:
+  to_runway_local:
+    toSectionId: runway
+    direction: local
+    command:
+      type: setGroundstate
+      value: LINEUP
+    priority: 50
+
+  to_runway_b_dep:
     toSectionId: runway_b
+    direction: departure
+    command:
+      type: setGroundstate
+      value: LINEUP
+    priority: 51
+
+  to_runway_b_local:
+    toSectionId: runway_b
+    direction: local
     command:
       type: setGroundstate
       value: LINEUP

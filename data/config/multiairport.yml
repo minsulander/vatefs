@@ -606,11 +606,14 @@ actionRules:
     priority: 10
 
 deleteRules:
-  # Do not show redundant — drop when next position assumes (no altitude gate)
+  # Drop when next position assumes AND high enough (defense-in-depth; RTC keep-strips
+  # normally blocks auto-trash). trackedByOther: empty/untracked must not match not_myself.
   delete_dep_high_transferred:
     direction: departure
     controller: not_myself
+    trackedByOther: true
     airborne: true
+    minAltitudeAboveField: 2500
     priority: 110
 
   # Arrivals only — never departures (PARK at gate must not hide dep strips)

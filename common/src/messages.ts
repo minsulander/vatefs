@@ -156,7 +156,7 @@ export interface StatusMessage {
     paperLayoutRoles?: string[]
     /** Positions this airport offers (subset of AD/T/P) */
     paperAvailableRoles?: string[]
-    /** Generic paper: ES/TopSky ASSUME/transfer link (default true) */
+    /** Paper ES/TopSky link (default true). Off = ground states only, no ASSUME/transfer. */
     paperEsLinked?: boolean
     /** Optional paper dividers currently open (e.g. pushback) */
     paperOpenSectionIds?: string[]

@@ -53,8 +53,17 @@ layout:
           addFromTop: true
 
 moveRules:
-  to_runway_b:
+  to_runway_b_dep:
     toSectionId: runway_b
+    direction: departure
+    command:
+      type: setGroundstate
+      value: LINEUP
+    priority: 50
+
+  to_runway_b_local:
+    toSectionId: runway_b
+    direction: local
     command:
       type: setGroundstate
       value: LINEUP

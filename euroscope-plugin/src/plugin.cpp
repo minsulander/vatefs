@@ -3254,8 +3254,24 @@ void VatEFSPlugin::ReceiveUdpMessages()
                         DisplayMessage("setGroundState: Invalid callsign");
                     } else {
                         auto fp = FlightPlanSelect(callsign.c_str());
-                        // Untracked: StartTracking first so PUSH/TAXI scratch sticks
-                        if (fp.IsValid() && !EnsureTrackingIfUntracked(fp, callsign)) {
+                        const bool assumeIfUntracked =
+                            !message.contains("assumeIfUntracked") ||
+                            message["assumeIfUntracked"].is_null() ||
+                            message["assumeIfUntracked"].get<bool>();
+                        const char *trackingCs = fp.IsValid() ? fp.GetTrackingControllerCallsign() : nullptr;
+                        const char *trackingId = fp.IsValid() ? fp.GetTrackingControllerId() : nullptr;
+                        const bool untracked =
+                            (!trackingCs || trackingCs[0] == '\0') &&
+                            (!trackingId || trackingId[0] == '\0');
+                        const bool trackedByOther =
+                            fp.IsValid() && !untracked && !fp.GetTrackingControllerIsMe();
+                        // Untracked + linked: StartTracking first so PUSH/TAXI scratch sticks.
+                        // Unlinked: write GS without assume, unless another controller owns the FP.
+                        if (!fp.IsValid()) {
+                            DisplayMessage("setGroundState: Flight plan not found: " + callsign);
+                        } else if (!assumeIfUntracked && trackedByOther) {
+                            DisplayMessage("setGroundState: Tracked by another controller: " + callsign);
+                        } else if (assumeIfUntracked && !EnsureTrackingIfUntracked(fp, callsign)) {
                             DisplayMessage("setGroundState: Failed for " + callsign);
                         } else if (UpdateScratchPad(callsign, scratchState, true)) {
                             // Echo immediately — CAD often lags after scratch flash

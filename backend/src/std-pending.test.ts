@@ -53,7 +53,21 @@ await check("std print drops dep into pending_dep and arr into pending_arr", asy
     assert.equal(flags.sectionChanged, false)
 })
 
-await check("esgg print drops dep into pending_dep and arr into inbound", async () => {
+await check("esms print stays in pending after taxi groundstate", async () => {
+    load("esms.yml", ["ESMS"])
+    const dep = await flightStore.printStripFromExternal("SAS658", {
+        origin: "ESMS",
+        destination: "ESSA",
+        aircraftType: "B738",
+        stripKind: "departure",
+    })
+    assert.equal(dep?.strip.sectionId, "pending_dep")
+    const flags = flightStore.setBackendFlags("SAS658", { groundstate: "TAXI" })
+    assert.equal(flags.strip?.sectionId, "pending_dep")
+    assert.equal(flags.sectionChanged, false)
+})
+
+await check("esgg print uses section rules: dep pending_dep, ground arr taxi", async () => {
     load("esgg.yml", ["ESGG"])
     const dep = await flightStore.printStripFromExternal("SAS123", {
         origin: "ESGG",
@@ -68,9 +82,10 @@ await check("esgg print drops dep into pending_dep and arr into inbound", async 
         aircraftType: "B738",
         stripKind: "arrival",
     })
-    assert.equal(arr?.strip.sectionId, "inbound")
+    // Print without radar/airborne is a ground arrival — taxi_arr, not INBOUND.
+    assert.equal(arr?.strip.sectionId, "taxi")
     const flags = flightStore.setBackendFlags("SAS123", { groundstate: "TAXI" })
-    assert.equal(flags.strip?.sectionId, "pending_dep")
+    assert.equal(flags.strip?.sectionId, "taxi")
 })
 
 await check("created vfr strips use the pending piles", () => {

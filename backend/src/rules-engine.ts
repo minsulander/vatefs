@@ -99,13 +99,12 @@ export function flightLooksLikeArrival(flight: Flight, config: EfsStaticConfig):
     const myAirports = config.myAirports
     const originOurs = flight.origin !== undefined && myAirports.includes(flight.origin)
     const destOurs = flight.destination !== undefined && myAirports.includes(flight.destination)
-    const altOurs = flight.alternate !== undefined && myAirports.includes(flight.alternate)
     const gs = flight.groundstate ?? ''
 
     if (gs === 'ARR') return true
     if (flight.clearedToLand) return true
     if (destOurs && !originOurs) return true
-    if (altOurs && !originOurs) return true
+    // ALTN alone is not arrival-like — divert is ADES changed to our airport
     if (flight.star && !originOurs) return true
     if (flight.arrRwy && (flight.airborne ?? false) && !originOurs) return true
 
@@ -945,6 +944,13 @@ function evaluateDeleteRule(
         if (altitudeAboveField < rule.minAltitudeAboveField) {
             return false
         }
+    }
+
+    // not_myself alone matches untracked (empty controller); require a real peer owner
+    if (rule.trackedByOther === true) {
+        const owner = (flight.controller ?? '').trim()
+        if (!owner) return false
+        if (isTrackedByMyself(flight, config)) return false
     }
 
     // Check beyond range condition (same visibility rules as strip create)

@@ -177,12 +177,13 @@ check("short final stays on the arrival runway", () => {
     assert.notEqual(assignment?.sectionId, "taxi_arr")
 })
 
-check("threshold then vacate leaves runway; TAXIWAY ARR only after TXIN", () => {
+check("threshold touch clears airborne (TXI); vacate alone still not taxi_arr", () => {
     const flight = seedArrival("SF2")
     radar("SF2", SHORT)
     assert.equal(flight.airborne, true)
     radar("SF2", ON_RWY)
-    assert.equal(flight.airborne, true)
+    // Pavement contact after short final → on ground (TXI), even at high roll-out GS
+    assert.equal(flight.airborne, false)
     assert.equal(flightStore.getStripAssignment("SF2")?.sectionId === "taxi_arr", false)
     radar("SF2", OFF_RWY)
     assert.equal(flight.airborne, false)

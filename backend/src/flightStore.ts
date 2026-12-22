@@ -62,7 +62,7 @@ import { isWithinCtr } from "./ctr-data.js"
 import { isSlowAircraft } from "./slow-aircraft.js"
 import { remapPushActionForStand } from "./essa-push-stands.js"
 import { isDepBayFlowStickyInvalid as depBayFlowStickyInvalid } from "./dep-bay-sticky.js"
-import { isPaperRolesConfig, isPaperStripLook } from "./static-config.js"
+import { isManualPaperBoardConfig, isPaperRolesConfig, isPaperStripLook } from "./static-config.js"
 import {
     paperIsExclusiveP,
     paperTpPinSectionId,
@@ -1055,6 +1055,12 @@ class FlightStore {
     private landingRunwayTouched: Set<string> = new Set()
 
     /**
+     * Multi-airport: strip ids the controller deleted manually. Per-id so deleting
+     * one CS@ICAO (or a bare orphan) does not hide sibling airport strips.
+     */
+    private manuallyDeletedStripIds: Set<string> = new Set()
+
+    /**
      * Radar targets without a correlated flight plan — used only for stand occupancy
      * (Sweden Live: stand assign missed aircraft that had no FPL yet).
      * Not eligible for strips.
@@ -1582,6 +1588,45 @@ class FlightStore {
         }
     }
 
+    /** Remove a single strip assignment by id (multi-airport / trash / manual delete). */
+    removeStripAssignment(stripId: string): void {
+        this.stripAssignments.delete(stripId)
+    }
+
+    /** Active strip assignment ids for a callsign (bare + callsign@ICAO). */
+    listStripAssignmentIdsForCallsign(callsign: string): string[] {
+        const cs = callsignFromPaperStripId(callsign).toUpperCase()
+        const ids: string[] = []
+        for (const id of this.stripAssignments.keys()) {
+            const parsed = parseStripAirportId(id)
+            const bare = callsignFromPaperStripId(id).toUpperCase()
+            if (parsed?.callsign.toUpperCase() === cs || bare === cs || id.toUpperCase() === cs) {
+                ids.push(id)
+            }
+        }
+        return ids
+    }
+
+    markStripManuallyDeleted(stripId: string): void {
+        this.manuallyDeletedStripIds.add(stripId)
+        this.stripAssignments.delete(stripId)
+    }
+
+    clearStripManuallyDeleted(stripId: string): void {
+        this.manuallyDeletedStripIds.delete(stripId)
+    }
+
+    isStripManuallyDeleted(stripId: string): boolean {
+        return this.manuallyDeletedStripIds.has(stripId)
+    }
+
+    /** True when this callsign still has a bay assignment that was not manually deleted. */
+    hasActiveStripAssignmentForCallsign(callsign: string): boolean {
+        return this.listStripAssignmentIdsForCallsign(callsign).some(
+            (id) => !this.manuallyDeletedStripIds.has(id),
+        )
+    }
+
     /**
      * ES-facing state that should release a manual/sync bay sticky when it changes.
      * Intentionally omits handoffTargetController — pending-out (incl. D-trans park)
@@ -1950,7 +1995,8 @@ class FlightStore {
      * Check if a flight is eligible to have a strip created.
      * Requirements:
      * 1. Flight has a radar position (lat/lon)
-     * 2. Flight's origin, destination, or alternate is in myAirports
+     * 2. Flight's origin or destination is in myAirports
+     *    (ALTN alone is not enough — divert means ADES changed to our airport)
      * 3. Within radarRangeNm, OR (arrival to my airport AND (within arrivalRangeNm OR ETE ≤ arrivalEtaMinutes))
      */
     isEligibleForStrip(flight: Flight, config: EfsStaticConfig = this.config): boolean {
@@ -1959,12 +2005,11 @@ class FlightStore {
             return false
         }
 
-        // Must have origin, destination, or alternate at one of our airports
+        // Must have origin or destination at one of our airports (not ALTN-only)
         const myAirports = config.myAirports
         const hasRelevantAirport =
             (flight.origin !== undefined && myAirports.includes(flight.origin)) ||
-            (flight.destination !== undefined && myAirports.includes(flight.destination)) ||
-            (flight.alternate !== undefined && myAirports.includes(flight.alternate))
+            (flight.destination !== undefined && myAirports.includes(flight.destination))
 
         if (!hasRelevantAirport) {
             return false
@@ -2227,7 +2272,12 @@ class FlightStore {
         const deletedStripIds: string[] = []
         let setScratchValue: string | undefined
 
-        // Remove strip instances for airports no longer relevant
+        // Remove strip instances for airports no longer relevant; drop bare-CS orphans
+        // when any callsign@ICAO assignment exists (spawn/print must not leave duals).
+        const hasAtAirport = [...this.stripAssignments.keys()].some((id) => {
+            const parsed = parseStripAirportId(id)
+            return parsed?.callsign === callsign
+        })
         for (const stripId of [...this.stripAssignments.keys()]) {
             const parsed = parseStripAirportId(stripId)
             if (parsed?.callsign === callsign && !relevant.includes(parsed.airport)) {
@@ -2235,11 +2285,22 @@ class FlightStore {
                 deletedStripIds.push(stripId)
                 flight.lastDeleteRule = 'airport_irrelevant'
                 multiUpdates.push({ deleteStripId: stripId, softDeleted: true })
+                continue
+            }
+            if (
+                hasAtAirport &&
+                !parsed &&
+                callsignFromPaperStripId(stripId) === callsign
+            ) {
+                this.stripAssignments.delete(stripId)
+                deletedStripIds.push(stripId)
+                flight.lastDeleteRule = 'bare_orphan'
+                multiUpdates.push({ deleteStripId: stripId, softDeleted: true })
             }
         }
 
         if (!flightHasRequiredData(flight) || flight.manuallyDeleted) {
-            // Paper FPB: keep bay strips unless the controller deleted them
+            // Paper FPB / RTC: keep bay strips unless the controller deleted them
             if (this.isPaperFpbKeepStrips() && !flight.manuallyDeleted) {
                 return {
                     flight,
@@ -2251,9 +2312,10 @@ class FlightStore {
             if (!flight.manuallyDeleted) {
                 flight.lastDeleteRule = 'flight_data_lost'
             }
-            // Soft-delete remaining instances
+            // Soft-delete remaining instances (skip already manually-deleted strip ids)
             for (const airport of relevant) {
                 const stripId = stripIdForAirport(callsign, airport)
+                if (this.manuallyDeletedStripIds.has(stripId)) continue
                 if (this.stripAssignments.has(stripId)) {
                     this.stripAssignments.delete(stripId)
                     deletedStripIds.push(stripId)
@@ -2271,6 +2333,7 @@ class FlightStore {
         for (const airport of relevant) {
             const scoped = withAirportScope(this.config, airport)
             const stripId = stripIdForAirport(callsign, airport)
+            if (this.manuallyDeletedStripIds.has(stripId)) continue
             const hadAssignment = this.stripAssignments.has(stripId)
 
             // Per-column scope: origin at another ES field is foreign → clear leftover PUSH/DEPA
@@ -2847,8 +2910,8 @@ class FlightStore {
             }
         }
 
-        // Generic std paper: a new strip drops into pending dep / pending arr.
-        // Later updates do not move it (isManualPaperBoard hold). AD paper uses rules.
+        // Manual paper (std T + ESMS/ESSB AD): a new strip drops into pending.
+        // Later updates do not move it. Landvetter AD paper uses section rules.
         if (!currentAssignment && this.isManualPaperBoard()) {
             const pending = this.paperPendingSection(flight)
             if (pending) targetSection = pending
@@ -3476,8 +3539,7 @@ class FlightStore {
 
             if (!this.isCdmEligibleFlight(flight)) {
                 if (this.clearCdmFields(flight)) {
-                    const strip = this.regenerateStrip(callsign)
-                    if (strip) strips.push(strip)
+                    strips.push(...this.regenerateStrips(callsign))
                 }
                 continue
             }
@@ -3601,8 +3663,7 @@ class FlightStore {
             }
 
             flight.lastUpdate = now
-            const strip = this.regenerateStrip(callsign)
-            if (strip) strips.push(strip)
+            strips.push(...this.regenerateStrips(callsign))
         }
         return strips.length > 0 ? { strips } : {}
     }
@@ -4946,14 +5007,18 @@ class FlightStore {
             // Requires a prior hit on the pavement — short final is already ARR and
             // outside the polygon, which used to bounce CTL strips to taxi_arr and
             // back onto the runway at the threshold.
+            const touchedRunway = this.landingRunwayTouched.has(callsign)
             const vacatedAfterLanding = hasVacatedRunwayAfterLanding({
                 positionKnown,
                 onRunway: onRunwayNow,
-                touchedRunway: this.landingRunwayTouched.has(callsign),
+                touchedRunway,
                 groundstate: flight.groundstate,
                 groundSpeed: gs,
             })
-            if (slowEnough || vacatedAfterLanding) {
+            // On the pavement after a touch latch: treat as on ground even at high
+            // roll-out GS so TXI appears promptly (G/A re-arms if they climb again).
+            const onGroundAfterTouch = touchedRunway && onRunwayNow
+            if (slowEnough || vacatedAfterLanding || onGroundAfterTouch) {
                 // Aircraft has landed / vacated
                 flight.airborne = false
                 if (!flight.ata && destMine && !flight.missedApproach) {
@@ -5024,17 +5089,21 @@ class FlightStore {
     }
 
     /**
-     * Generic T/std paper board only: once a strip is on the board it stays put
-     * until the controller drags it (no STS/CLR auto-move).
-     * ESGG / ESMS / ESSB (`look: paper`) still auto-move from section rules.
+     * Manual paper board: once a strip is on the board it stays put until the
+     * controller drags it (no STS/CLR auto-move).
+     * Generic T (`look: std`) and ESMS/ESSB AD. Landvetter still uses rules.
      */
     private isManualPaperBoard(): boolean {
-        return this.config.look === "std"
+        return isManualPaperBoardConfig(this.config)
     }
 
-    /** AD paper + generic std FPB — keep strips (no auto-trash / disconnect trash). */
+    /**
+     * AD paper + generic std FPB + RTC multiAirport — keep strips
+     * (no auto-trash / disconnect trash). RTC has no print button; strips
+     * stay until the controller deletes them.
+     */
     private isPaperFpbKeepStrips(): boolean {
-        return isPaperStripLook(this.config)
+        return isPaperStripLook(this.config) || isMultiAirportConfig(this.config)
     }
 
     /**
@@ -7116,6 +7185,7 @@ class FlightStore {
     clear() {
         this.flights.clear()
         this.stripAssignments.clear()
+        this.manuallyDeletedStripIds.clear()
         this.positionCounters.clear()
         this.printedCallsigns.clear()
         this.paperPrintSnapshots.clear()
@@ -7139,6 +7209,7 @@ class FlightStore {
      */
     clearAssignments() {
         this.stripAssignments.clear()
+        this.manuallyDeletedStripIds.clear()
         this.positionCounters.clear()
         this.printedCallsigns.clear()
         this.paperPrintSnapshots.clear()
@@ -7400,20 +7471,45 @@ class FlightStore {
         flight.manuallyDeleted = false
         flight.deletedByBeyondRange = false
         flight.noSectionFound = false
+        for (const id of this.listStripAssignmentIdsForCallsign(cs)) {
+            this.manuallyDeletedStripIds.delete(id)
+        }
+        this.manuallyDeletedStripIds.delete(cs)
 
         const assignKey = this.normalizeAssignmentKey(cs)
+        const multiIds = this.listStripAssignmentIdsForCallsign(cs)
         const hadStrip =
-            this.stripAssignments.has(assignKey) || this.stripAssignments.has(cs)
+            this.stripAssignments.has(assignKey) ||
+            this.stripAssignments.has(cs) ||
+            multiIds.length > 0
         if (hadStrip) {
             // Re-print: drop sticky placement and paper UI state, then place as new
             this.resetFlightForFreshPrint(flight)
             this.clearUtflygningPinned(cs)
             this.stripAssignments.delete(assignKey)
             this.stripAssignments.delete(cs)
+            for (const id of multiIds) this.stripAssignments.delete(id)
             flight.lastDeleteRule = "strip_reprint"
         }
 
         this.markStripPrinted(flight.callsign)
+
+        // RTC multi: never create a bare callsign strip — place via per-airport rules
+        if (isMultiAirportConfig(this.config)) {
+            const created = this.finalizeFlightStrips(cs, flight, true)
+            if (created.strips?.length) {
+                for (const s of created.strips) {
+                    if (flight.synthetic) s.hasMatchingFlight = false
+                }
+            } else if (created.strip && flight.synthetic) {
+                created.strip.hasMatchingFlight = false
+            }
+            return {
+                ...created,
+                cleanReprint: hadStrip || undefined,
+                freshReprint: hadStrip || undefined,
+            }
+        }
 
         // Always force-place (ignore radar-range eligibility / finalize early-outs)
         const created = this.resolveStripResult(flight.callsign, flight, true, undefined, {
@@ -7870,10 +7966,11 @@ class FlightStore {
     }
 
     /**
-     * Regenerate a strip for a flight (used when positions are shifted).
+     * Regenerate strip(s) for a flight (CTOT/SSR/CDM live updates, position shifts).
      * Accepts either a callsign or a multi-airport strip id (callsign@ICAO).
+     * Bare callsign in multiAirport regenerates every callsign@* assignment.
      */
-    regenerateStrip(stripIdOrCallsign: string): FlightStrip | undefined {
+    regenerateStrips(stripIdOrCallsign: string): FlightStrip[] {
         const familyParsed = callsignFromPaperStripId(stripIdOrCallsign)
         const parsed = parseStripAirportId(familyParsed)
         const callsign = parsed?.callsign ?? familyParsed
@@ -7881,28 +7978,64 @@ class FlightStore {
 
         const flight = this.flights.get(callsign)
         if (!flight || !flightHasRequiredData(flight) || flight.deleted) {
-            return undefined
+            return []
+        }
+        if (flight.manuallyDeleted && !isMultiAirportConfig(this.config)) {
+            return []
         }
 
-        const assignKey = this.normalizeAssignmentKey(stripIdOrCallsign)
-        const assignment =
-            this.stripAssignments.get(assignKey) ??
-            this.stripAssignments.get(stripIdOrCallsign) ??
-            this.getAssignment(callsign)
-        if (!assignment) {
-            return undefined
+        const ids: string[] = []
+        if (airport || parseStripAirportId(stripIdOrCallsign)) {
+            const key = this.normalizeAssignmentKey(stripIdOrCallsign)
+            if (this.stripAssignments.has(key)) ids.push(key)
+            else if (this.stripAssignments.has(stripIdOrCallsign)) ids.push(stripIdOrCallsign)
+        } else if (isMultiAirportConfig(this.config)) {
+            for (const id of this.listStripAssignmentIdsForCallsign(callsign)) {
+                if (this.manuallyDeletedStripIds.has(id)) continue
+                // Prefer @ICAO ids; skip bare orphan if any @ exists
+                ids.push(id)
+            }
+            const hasAt = ids.some((id) => !!parseStripAirportId(id))
+            const filtered = hasAt ? ids.filter((id) => !!parseStripAirportId(id)) : ids
+            ids.length = 0
+            ids.push(...filtered)
+        } else {
+            const assignKey = this.normalizeAssignmentKey(stripIdOrCallsign)
+            if (this.stripAssignments.has(assignKey)) ids.push(assignKey)
+            else if (this.stripAssignments.has(stripIdOrCallsign)) ids.push(stripIdOrCallsign)
+            else if (this.stripAssignments.has(callsign)) ids.push(callsign)
         }
 
-        const scoped = airport ? withAirportScope(this.config, airport) : this.config
-        return this.createStrip(
-            flight,
-            assignment.bayId,
-            assignment.sectionId,
-            assignment.position,
-            assignment.bottom,
-            airport,
-            scoped
-        )
+        const out: FlightStrip[] = []
+        for (const id of ids) {
+            const assignment = this.stripAssignments.get(id)
+            if (!assignment) continue
+            const idParsed = parseStripAirportId(id)
+            const ap = idParsed?.airport
+            if (this.manuallyDeletedStripIds.has(id)) continue
+            const scoped = ap ? withAirportScope(this.config, ap) : this.config
+            out.push(
+                this.createStrip(
+                    flight,
+                    assignment.bayId,
+                    assignment.sectionId,
+                    assignment.position,
+                    assignment.bottom,
+                    ap,
+                    scoped,
+                ),
+            )
+        }
+        return out
+    }
+
+    /**
+     * Regenerate a strip for a flight (used when positions are shifted).
+     * Accepts either a callsign or a multi-airport strip id (callsign@ICAO).
+     * In multiAirport, bare callsign regenerates all instances; returns the first.
+     */
+    regenerateStrip(stripIdOrCallsign: string): FlightStrip | undefined {
+        return this.regenerateStrips(stripIdOrCallsign)[0]
     }
 }
 

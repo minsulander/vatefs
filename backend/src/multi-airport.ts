@@ -160,16 +160,13 @@ export function resolveBayForAirport(
 }
 
 /**
- * Airports among active set that are relevant for this flight (origin/dest/alternate).
+ * Airports among active set that are relevant for this flight (origin/dest).
+ * ALTN alone does not count — divert is when ADES is changed to our airport.
  */
 export function getRelevantActiveAirports(flight: Flight, activeAirports: string[]): string[] {
     const relevant: string[] = []
     for (const airport of activeAirports) {
-        if (
-            flight.origin === airport ||
-            flight.destination === airport ||
-            flight.alternate === airport
-        ) {
+        if (flight.origin === airport || flight.destination === airport) {
             relevant.push(airport)
         }
     }

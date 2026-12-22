@@ -321,7 +321,7 @@ Sections can be configured with `addFromTop: true` (default) which adds new stri
 ### Strip Eligibility Filtering
 Strips are only created for flights that meet all of these criteria:
 1. **Radar position required**: Flight must have latitude/longitude from radar updates
-2. **Relevant airport**: Flight's origin, destination, or alternate must be in `myAirports`
+2. **Relevant airport**: Flight's origin or destination must be in `myAirports` (ALTN alone is not enough; divert = ADES changed to our airport)
 3. **Within range**: Flight must be within `radarRangeNm` (default 25nm) of any `myAirport`
 
 This filtering ensures strips only appear for flights that are relevant to the controller's position and within their radar coverage area.
