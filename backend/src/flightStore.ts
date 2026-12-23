@@ -3491,6 +3491,7 @@ class FlightStore {
         if (flight.tsac !== undefined) { flight.tsac = undefined; changed = true }
         if (flight.ctoc !== undefined) { flight.ctoc = undefined; changed = true }
         if (flight.cdmSts !== undefined) { flight.cdmSts = undefined; changed = true }
+        if (flight.cdmStsPinned) { flight.cdmStsPinned = undefined; changed = true }
         if (flight.cdmInformed !== undefined) { flight.cdmInformed = undefined; changed = true }
         if (flight.localCdmTobt !== undefined) { flight.localCdmTobt = undefined; changed = true }
         if (flight.localCdmTsat !== undefined) { flight.localCdmTsat = undefined; changed = true }
@@ -3771,6 +3772,7 @@ class FlightStore {
                 changed = true
             }
             // Pin so HTTP CDM poll cannot wipe spoofed SRM/SLC/FLS
+            flight.cdmStsPinned = sts ? true : undefined
             if (sts) pin = true
         }
 

@@ -28,14 +28,14 @@ check("runway section ids", () => {
     assert.equal(isRunwayOrderSectionId("taxi_dep"), false)
 })
 
-check("ranks: CFTO/DEPA above LINEUP", () => {
-    assert.equal(runwayLuRank({ clearedForTakeoff: true, groundstate: "DEPA" }), 0)
-    assert.equal(runwayLuRank({ groundstate: "DEPA" }), 0)
-    assert.equal(runwayLuRank({ groundstate: "LINEUP" }), 1)
+check("ranks: LINEUP above CFTO/DEPA (CFTO further ahead / toward bottom)", () => {
+    assert.equal(runwayLuRank({ clearedForTakeoff: true, groundstate: "DEPA" }), 1)
+    assert.equal(runwayLuRank({ groundstate: "DEPA" }), 1)
+    assert.equal(runwayLuRank({ groundstate: "LINEUP" }), 0)
     assert.equal(runwayLuRank({ groundstate: "ARR" }), null)
 })
 
-check("CFTO above later LINEUP (status overrides appearance)", () => {
+check("LINEUP above later CFTO (status overrides appearance)", () => {
     // Live bug shape: later LINEUP at pos 0, earlier CFTO at pos 2
     const gfm = { callsign: "GFM7Z", position: 0, groundstate: "LINEUP", clearedForTakeoff: false }
     const sas = {
@@ -44,9 +44,9 @@ check("CFTO above later LINEUP (status overrides appearance)", () => {
         groundstate: "DEPA",
         clearedForTakeoff: true,
     }
-    assert.ok(compareRunwayLuOrder(sas, gfm) < 0)
+    assert.ok(compareRunwayLuOrder(gfm, sas) < 0)
     const ordered = sortRunwayLuOrder([gfm, sas]).map(s => s.callsign)
-    assert.deepEqual(ordered, ["SAS34DF", "GFM7Z"])
+    assert.deepEqual(ordered, ["GFM7Z", "SAS34DF"])
 })
 
 check("same status: earlier appearance (lower position) above", () => {

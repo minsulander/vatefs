@@ -49,7 +49,12 @@ export interface ViffMasterAirport {
 
 export interface ViffPollResult {
     restricted: ViffRestrictedEntry[]
-    statuses: ViffStatusEntry[]
+    /**
+     * GET /ifps/allStatus.
+     * `null` = fetch failed (caller must keep last-known cdmSts — do not clear FLS/REA).
+     * `[]` = successful empty response (no flight currently has a network status).
+     */
+    statuses: ViffStatusEntry[] | null
     cdm: ViffCdmEntry[]
     /**
      * CDM master airports from GET /airport.
@@ -450,23 +455,28 @@ export class ViffService {
         return out
     }
 
-    private async fetchAllStatus(): Promise<ViffStatusEntry[]> {
+    private async fetchAllStatus(): Promise<ViffStatusEntry[] | null> {
         const url = `${this.baseUrl}/ifps/allStatus`
-        const res = await fetch(url, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
-        if (!res.ok) {
-            console.warn(`[VIFF] allStatus HTTP ${res.status}`)
-            return []
+        try {
+            const res = await fetch(url, { signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
+            if (!res.ok) {
+                console.warn(`[VIFF] allStatus HTTP ${res.status}`)
+                return null
+            }
+            const data = await res.json()
+            if (!Array.isArray(data)) return null
+            const out: ViffStatusEntry[] = []
+            for (const item of data) {
+                if (!item || typeof item !== "object") continue
+                const callsign = String((item as any).callsign ?? "").trim()
+                const cdmSts = String((item as any).cdmSts ?? "").trim()
+                if (!callsign || !cdmSts) continue
+                out.push({ callsign, cdmSts })
+            }
+            return out
+        } catch (err) {
+            console.warn(`[VIFF] allStatus error:`, err instanceof Error ? err.message : err)
+            return null
         }
-        const data = await res.json()
-        if (!Array.isArray(data)) return []
-        const out: ViffStatusEntry[] = []
-        for (const item of data) {
-            if (!item || typeof item !== "object") continue
-            const callsign = String((item as any).callsign ?? "").trim()
-            const cdmSts = String((item as any).cdmSts ?? "").trim()
-            if (!callsign || !cdmSts) continue
-            out.push({ callsign, cdmSts })
-        }
-        return out
     }
 }

@@ -1,12 +1,14 @@
 /**
  * DEP RWY bay ordering.
  *
- * New strips append at bottom (addFromTop: false → increasing position).
- * Display sort top → bottom:
- * 1. Status rank among L/U traffic: CFTO (clearedForTakeoff / DEPA) above LINEUP
- *    — status overrides appearance (later CFTO still above earlier LINEUP)
- * 2. Same status: sticky bay appearance (lower position = earlier / first cleared above)
+ * Canonical top → bottom is newestTop / “first at bottom, new on top”:
+ * 1. Status rank among L/U traffic: LINEUP above CFTO (clearedForTakeoff / DEPA)
+ *    — CFTO is further ahead in the sequence, so it sits closer to the bottom.
+ *    Status overrides appearance (later CFTO still below earlier LINEUP).
+ * 2. Same status: sticky bay appearance (lower position = newer / toward top)
  * 3. Non–L/U (e.g. ARR): appearance position only (no forced rank vs L/U)
+ *
+ * newestBottom reverses this display so first / CFTO sit at the top.
  */
 
 export type RunwayOrderStrip = {
@@ -28,16 +30,18 @@ export function isRunwayOrderSectionId(sectionId: string): boolean {
 }
 
 /**
- * L/U-related rank: 0 = CFTO, 1 = LINEUP, null = not L/U traffic
+ * L/U-related rank for newestTop display (ascending = top first):
+ * 0 = LINEUP, 1 = CFTO, null = not L/U traffic
  * (arrivals / other groundstates keep sticky position only).
+ * CFTO is further ahead, so it sorts after LINEUP (toward the bottom).
  */
 export function runwayLuRank(strip: {
     clearedForTakeoff?: boolean
     groundstate?: string
 }): number | null {
     const gs = (strip.groundstate || '').toUpperCase()
-    if (strip.clearedForTakeoff || gs === 'DEPA') return 0
-    if (gs === 'LINEUP') return 1
+    if (strip.clearedForTakeoff || gs === 'DEPA') return 1
+    if (gs === 'LINEUP') return 0
     return null
 }
 

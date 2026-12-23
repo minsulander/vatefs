@@ -190,6 +190,8 @@ export interface Flight {
     /** Controller removed ` SLC` from the ES scratch — do not re-add until live CTOT / SLC resets. */
     slcScratchCleared?: boolean
     cdmSts?: string               // Network status e.g. 'REA', 'FLS-CDM'/'CDM-FLS', 'FLS-NRA', 'COMPLY', 'AIRB'
+    /** Dev spoof holds cdmSts so the vIFF poll cannot wipe FLS/REA/SLC. */
+    cdmStsPinned?: boolean
     /** vIFF depAirport `informed` / DPI INFORMED/1 — CDM SEND/PM green + hide red P */
     cdmInformed?: boolean
     ctotReason?: string           // mostPenalisingRegulation

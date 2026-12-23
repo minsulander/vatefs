@@ -2283,7 +2283,7 @@ const rtcArrSortEnabled = computed(
 )
 /** CTR DEP: always ATD auto-sort (earliest at top; no ATD → add sequence at bottom). */
 const atdSortEnabled = computed(() => isCtrDepSection.value)
-/** RUNWAY: CFTO above L/U; sticky appearance within each tier (addFromTop:false). */
+/** RUNWAY: LINEUP above CFTO in newestTop (CFTO further ahead / toward bottom). */
 const runwayLuSortEnabled = computed(() => isRunwayOrderSectionId(props.section.id))
 
 /** Count-up timer on every runway divider (left half start / right half set MM:SS). */
@@ -2918,7 +2918,7 @@ function orderTopStrips(list: FlightStripData[]): FlightStripData[] {
     // CTR DEP: always ATD (earliest at top; no ATD → add sequence at bottom)
     ordered = sortByAtd(list)
   } else if (runwayLuSortEnabled.value) {
-    // RUNWAY: CFTO above LINEUP; sticky appearance within tier / for non-L/U
+    // RUNWAY: LINEUP above CFTO (newestTop / first at bottom); sticky within tier
     ordered = sortRunwayLuOrder(list)
   } else if (isTaxiSectionId(props.section.id)) {
     // TAXI / RTC TWY: ARR (taxi-in) above DEP (taxi-out); sticky within tier

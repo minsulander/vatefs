@@ -12071,7 +12071,8 @@ function applyViffPoll(result: ViffPollResult) {
         })
     }
     const stsByCs = new Map<string, string>()
-    for (const entry of result.statuses) {
+    const statusFeedOk = result.statuses != null
+    for (const entry of result.statuses ?? []) {
         stsByCs.set(entry.callsign.toUpperCase(), entry.cdmSts)
     }
     const cdmByCs = new Map<string, ViffPollResult["cdm"][number]>()
@@ -12092,7 +12093,10 @@ function applyViffPoll(result: ViffPollResult) {
             // Prefer network restricted CTOT; fall back to CDM airport CTOT
             const newCtot = ctotEntry?.ctot ?? cdmEntry?.ctot
             const newReason = ctotEntry?.reason
-            const newSts = stsByCs.get(cs) ?? cdmEntry?.cdmSts
+            // allStatus is authoritative for FLS/REA/SLC. A failed fetch must not
+            // look like "nobody is suspended" and wipe the strip. Absence from a
+            // successful feed means the flight is no longer suspended.
+            const newSts = !statusFeedOk ? flight.cdmSts : stsByCs.get(cs)
             // TOBT/TSAT/TTOT from CDM airport feed (ESSA), but prefer recent local CDM_data from ES
             const LOCAL_CDM_PREFER_MS = 120_000
             const localFresh = flight.localCdmAt != null && (Date.now() - flight.localCdmAt) < LOCAL_CDM_PREFER_MS
@@ -12130,8 +12134,16 @@ function applyViffPoll(result: ViffPollResult) {
             const isSlc = stsUpper === "SLC" || stsUpper === "SCL"
             const CTOT_SLC_GRACE_MS = 180_000
             const scratchTokenBefore = cdmTokenForFlightScratch(flight)
+            // Network FLS/REA/SLC must follow vIFF even while the local CDM_data pin
+            // holds TOBT/TSAT. Heartbeat keeps that pin alive for the whole session,
+            // so freezing cdmSts here left strips without FLS or stuck on FLS after
+            // unsuspend. Dev spoof sets cdmStsPinned so a poll cannot wipe it.
+            if (!flight.cdmStsPinned && flight.cdmSts !== newSts) {
+                flight.cdmSts = newSts
+                changed = true
+            }
             // Local spoof / ES CDM pin: protect TOBT/TSAT/TTOT and avoid wiping spoofed
-            // CTOT/cdmSts. Still take network CTOT upgrades + regulation reason (CDM_data
+            // CTOT. Still take network CTOT upgrades + regulation reason (CDM_data
             // often has only "flowRestriction", which we strip — vIFF has EDDH etc.).
             if (!localFresh) {
                 // CTOT cancelled (network SLC): latch so strip shows SCL in the CTOT slot
@@ -12174,10 +12186,6 @@ function applyViffPoll(result: ViffPollResult) {
                 }
                 if (flight.ctotReason !== newReason) {
                     flight.ctotReason = newReason
-                    changed = true
-                }
-                if (flight.cdmSts !== newSts) {
-                    flight.cdmSts = newSts
                     changed = true
                 }
             } else {
@@ -12254,6 +12262,7 @@ function applyViffPoll(result: ViffPollResult) {
             flight.ctotCancelled = undefined
             flight.ctotClearedAt = undefined
             flight.cdmSts = undefined
+            flight.cdmStsPinned = undefined
             flight.cdmInformed = undefined
             flight.ctotReason = undefined
             flight.tobt = undefined
